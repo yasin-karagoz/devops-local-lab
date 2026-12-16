@@ -101,3 +101,15 @@ Short records of the main choices in the lab: what was decided, what else was co
 **Decision:** `make up LITE=1` creates a single node and skips the monitoring stack.
 
 **Why:** The full lab needs about 8 GB of RAM for Docker; the lite profile keeps it usable on smaller laptops.
+
+---
+
+## 11. Gateway API next to Ingress, with Traefik as the implementation
+
+**Decision:** Add the Gateway API with Traefik as its implementation, and expose one demo app through both an Ingress and an HTTPRoute. Comparison and guide: [ingress-vs-gateway-api.md](ingress-vs-gateway-api.md).
+
+**Alternatives:** Envoy Gateway or NGINX Gateway Fabric (a second data plane just for Gateway API); Istio's Gateway API support (deferred to the service-mesh milestone, where it will reuse the same HTTPRoutes).
+
+**Why:** Traefik is already the migration target, so one controller serves both APIs and the comparison runs on one data plane. The CRDs are vendored at v1.7.0, the version Traefik v3.8 is built against, and owned by their own release, so upgrading Traefik cannot remove them.
+
+**Trade-off:** the Gateway exists only in `both` and `traefik` modes. In `both` mode it is on the migration ports (8080/8443), so the demo URL carries a port until cutover.

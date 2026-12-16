@@ -23,6 +23,7 @@ make down    # tear it all down
 │  ingress-nginx ──► Argo CD      https://argocd.localhost           │
 │        │       ──► Grafana      https://grafana.localhost          │
 │        │       ──► Prometheus   https://prometheus.localhost       │
+│        │       ──► demo app     https://ingress-demo.localhost     │
 │        │                                                           │
 │  cert-manager ── local-ca ClusterIssuer ── TLS for every ingress   │
 └────────────────────────────────────────────────────────────────────┘
@@ -37,6 +38,7 @@ make down    # tear it all down
 | Image registry | `registry:3` container on the Kind network | [`cluster/registry.tf`](cluster/registry.tf) |
 | Platform install | Terraform Helm provider | [`platform/`](platform/) |
 | Ingress | ingress-nginx today, with a tested, reversible migration to Traefik | [`charts/nginx-ingress`](charts/nginx-ingress/), [`charts/traefik`](charts/traefik/), [docs/ingress-migration.md](docs/ingress-migration.md) |
+| Gateway API | Traefik as the Gateway; the same demo app exposed through Ingress and HTTPRoute | [`charts/gateway-api-crds`](charts/gateway-api-crds/), [`charts/demo-app`](charts/demo-app/), [docs/ingress-vs-gateway-api.md](docs/ingress-vs-gateway-api.md) |
 | TLS | cert-manager + a local root CA | [`charts/cert-manager`](charts/cert-manager/), [`charts/cluster-issuers`](charts/cluster-issuers/) |
 | GitOps | Argo CD | [`charts/argocd`](charts/argocd/) |
 | Monitoring | kube-prometheus-stack | [`charts/kube-prometheus-stack`](charts/kube-prometheus-stack/) |
@@ -80,11 +82,13 @@ Then open the UIs:
 | Argo CD | https://argocd.localhost | `admin` / `make argocd-password` |
 | Grafana | https://grafana.localhost | `admin` / `admin` |
 | Prometheus | https://prometheus.localhost | — |
+| Demo app (Ingress) | https://ingress-demo.localhost | — |
+| Demo app (Gateway API) | https://gateway-demo.localhost:8443 after `make ingress MODE=both` | — |
 
 Most browsers resolve `*.localhost` to `127.0.0.1` automatically. If yours does not, add this line to `/etc/hosts`:
 
 ```
-127.0.0.1 argocd.localhost grafana.localhost prometheus.localhost
+127.0.0.1 argocd.localhost grafana.localhost prometheus.localhost ingress-demo.localhost gateway-demo.localhost
 ```
 
 ### Remove the browser certificate warning (optional)
@@ -113,7 +117,7 @@ kubectl run my-app --image=localhost:5001/my-app:1.0
 | Command | What it does |
 |---|---|
 | `make up` | Create the cluster and install the platform |
-| `make test` | Run the smoke tests (nodes, registry pulls, workloads, certificates, HTTPS) |
+| `make test` | Run the smoke tests (nodes, registry pulls, workloads, certificates, HTTPS, Ingress and Gateway API routing) |
 | `make status` | Show nodes, Helm releases and URLs |
 | `make down` | Destroy the platform, then the cluster |
 | `make reset` | `down` + `up` + `test`: proves the lab rebuilds from scratch |
@@ -134,13 +138,15 @@ devops-local-lab/
 ├── charts/             Wrapper Helm charts (upstream chart + local values)
 │   ├── ingress-classes/  IngressClass objects, owned apart from any controller
 │   ├── nginx-ingress/
-│   ├── traefik/
+│   ├── traefik/          also the Gateway API implementation (GatewayClass + Gateway)
+│   ├── gateway-api-crds/ Gateway API v1.7.0 standard CRDs
+│   ├── demo-app/         whoami v1/v2 behind both an Ingress and an HTTPRoute
 │   ├── cert-manager/
 │   ├── cluster-issuers/  local root CA + `local-ca` ClusterIssuer
 │   ├── argocd/
 │   └── kube-prometheus-stack/
 ├── scripts/            Smoke tests, ingress inventory
-├── docs/               Design decisions and chart notes
+├── docs/               Design decisions, migration runbook, Ingress vs Gateway API
 └── Makefile
 ```
 
@@ -150,7 +156,7 @@ devops-local-lab/
 
 - [x] **Foundation**: reproducible cluster + platform, local CA, smoke tests, CI on every PR
 - [x] **Ingress migration**: ingress-nginx → Traefik side by side, cutover and rollback, rehearsed in CI ([runbook](docs/ingress-migration.md))
-- [ ] **Ingress API vs Gateway API**: the same app exposed both ways, with a written comparison
+- [x] **Ingress API vs Gateway API**: the same app exposed both ways, tested in CI, with a written comparison ([guide](docs/ingress-vs-gateway-api.md))
 - [ ] **GitOps handoff**: Terraform bootstraps only Argo CD; Argo CD manages the rest (app-of-apps, release channels)
 - [ ] **CI/CD and supply chain**: build, scan, sign (cosign) and admission policy (Kyverno)
 - [ ] **Service mesh**: Istio (mTLS, traffic shifting, observability)

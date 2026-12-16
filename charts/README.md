@@ -54,6 +54,18 @@ Why this pattern: you maintain only your overrides, upstream fixes arrive by bum
 - Native `kubernetesIngress` and CRD providers for Ingresses that later move to `ingressClassName: traefik`
 - DaemonSet on the control-plane with `hostPort`; Terraform sets the ports (8080/8443 side by side, 80/443 after cutover)
 - Its own `traefik` IngressClass, not the default; access logs on
+- `kubernetesGateway` provider: implements the Gateway API. Creates the `traefik` GatewayClass and the `traefik-gateway` Gateway (listeners `web` and `websecure`, both open to routes from any namespace)
+- `gateway-tls` Certificate from `local-ca` for the `websecure` listener (template in this chart)
+
+**gateway-api-crds** (local chart)
+- The upstream Gateway API v1.7.0 standard-channel CRDs, vendored unchanged, plus upstream's safe-upgrade ValidatingAdmissionPolicy
+- Pinned to the version Traefik is built against; see its [README](gateway-api-crds/README.md)
+
+**demo-app** (local chart)
+- `traefik/whoami` as `v1` and `v2`, non-root, read-only root filesystem
+- Ingress API: `ingress-demo.localhost` plus a canary Ingress (20% to v2, via annotations)
+- Gateway API (only when Traefik is installed): HTTPRoutes for `gateway-demo.localhost` with header matching, 80/20 weights, a header filter and an HTTP→HTTPS redirect
+- Comparison: [docs/ingress-vs-gateway-api.md](../docs/ingress-vs-gateway-api.md)
 
 **cert-manager**
 - `crds.enabled: true`: installs the CRDs with the chart
