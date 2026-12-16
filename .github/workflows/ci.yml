@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TERRAFORM_VERSION: 1.17.3
+  HELM_VERSION: v3.22.2
+  KUBECTL_VERSION: v1.37.4
+  CHECKPOINT_DISABLE: "1"
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Terraform fmt/validate, Helm lint
+        run: make lint
+
+  e2e:
+    name: End-to-end (full lab on Kind)
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: ${{ env.KUBECTL_VERSION }}
+
+      - name: make up
+        run: make up
+
+      - name: make test
+        run: make test
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          export KUBECONFIG=$(terraform -chdir=cluster output -raw kubeconfig_path)
+          kubectl get nodes -o wide || true
+          kubectl get pods -A -o wide || true
+          kubectl get certificates,clusterissuers -A || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true
+          helm list -A || true
+
+      - name: make down
+        if: always()
+        run: make down
