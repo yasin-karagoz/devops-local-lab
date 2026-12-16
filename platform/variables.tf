@@ -32,3 +32,9 @@ variable "migration_ports" {
     https = 8443
   }
 }
+
+variable "install_demo" {
+  description = "Install the demo app (Ingress vs Gateway API comparison)"
+  type        = bool
+  default     = true
+}

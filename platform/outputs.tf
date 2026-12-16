@@ -32,3 +32,16 @@ output "traefik_https_port" {
   description = "Host port where Traefik serves HTTPS (null when Traefik is not installed)"
   value       = local.traefik_enabled ? local.traefik_ports.https : null
 }
+
+output "traefik_http_port" {
+  description = "Host port where Traefik serves HTTP (null when Traefik is not installed)"
+  value       = local.traefik_enabled ? local.traefik_ports.http : null
+}
+
+output "demo_urls" {
+  description = "Demo app URLs (Ingress always; Gateway API when Traefik is installed)"
+  value = var.install_demo ? {
+    ingress = "https://ingress-demo.localhost"
+    gateway = local.traefik_enabled ? "https://gateway-demo.localhost${local.traefik_ports.https == 443 ? "" : ":${local.traefik_ports.https}"}" : null
+  } : null
+}

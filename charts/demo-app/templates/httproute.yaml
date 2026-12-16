@@ -1,0 +1,70 @@
+{{- if .Values.gateway.enabled }}
+# Gateway API: one HTTPRoute, standard fields only. The app team owns this object
+# in its own namespace; the Gateway (listeners, TLS) is owned by the platform team.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: whoami
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "demo-app.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ .Values.gateway.parentRef.name }}
+      namespace: {{ .Values.gateway.parentRef.namespace }}
+      sectionName: websecure
+  hostnames:
+    - {{ .Values.gateway.host }}
+  rules:
+    # 1. Header-based routing: testers can pin themselves to v2
+    - matches:
+        - headers:
+            - name: X-Version
+              value: v2
+      backendRefs:
+        - name: whoami-v2
+          port: 80
+    # 2. Everyone else: weighted split, plus a request header added by a standard filter
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            add:
+              - name: X-Routed-By
+                value: gateway-api
+      backendRefs:
+        - name: whoami-v1
+          port: 80
+          weight: {{ .Values.gateway.weights.v1 }}
+        - name: whoami-v2
+          port: 80
+          weight: {{ .Values.gateway.weights.v2 }}
+---
+# HTTP → HTTPS redirect: a standard filter instead of a controller annotation
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: whoami-redirect
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "demo-app.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ .Values.gateway.parentRef.name }}
+      namespace: {{ .Values.gateway.parentRef.namespace }}
+      sectionName: web
+  hostnames:
+    - {{ .Values.gateway.host }}
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            {{- if ne (int .Values.gateway.httpsPort) 443 }}
+            port: {{ .Values.gateway.httpsPort }}
+            {{- end }}
+            statusCode: 301
+{{- end }}

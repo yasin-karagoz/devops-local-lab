@@ -123,8 +123,17 @@ kubectl wait --for=condition=Ready clusterissuer/local-ca --timeout=60s >/dev/nu
   || fail "ClusterIssuer local-ca is not Ready"
 pass "ClusterIssuer local-ca Ready"
 
+DEMO=false
+ns_exists demo && DEMO=true
+TRAEFIK=false
+[[ "$INGRESS_MODE" != "nginx" ]] && TRAEFIK=true
+
+$DEMO && wait_workloads demo
+
 CERT_NAMESPACES=(argocd)
 $MONITORING && CERT_NAMESPACES+=(monitoring)
+$DEMO && CERT_NAMESPACES+=(demo)
+$TRAEFIK && CERT_NAMESPACES+=(traefik)
 for ns in "${CERT_NAMESPACES[@]}"; do
   kubectl -n "$ns" wait --for=condition=Ready certificate --all --timeout=120s >/dev/null \
     || fail "Certificates in $ns are not Ready"
@@ -167,5 +176,74 @@ case "$INGRESS_MODE" in
     ;;
   traefik) check_all_hosts 443 traefik ;;
 esac
+
+# ── Demo app: Ingress API vs Gateway API ─────────────────────
+# Sends N requests and prints how many each version answered, e.g. "v1=31 v2=9"
+count_versions() {
+  local host="$1" port="$2" n="$3"; shift 3
+  local v1=0 v2=0 body i
+  for i in $(seq 1 "$n"); do
+    body="$(curl -s --cacert "$CA_FILE" --resolve "$host:$port:127.0.0.1" "$@" "https://$host:$port/" || true)"
+    case "$body" in
+      *"Name: v1"*) v1=$((v1 + 1)) ;;
+      *"Name: v2"*) v2=$((v2 + 1)) ;;
+    esac
+  done
+  echo "v1=$v1 v2=$v2"
+}
+
+check_split() {
+  local label="$1" host="$2" port="$3"
+  local result v1 v2
+  result="$(count_versions "$host" "$port" 60)"
+  v1="${result#v1=}"; v1="${v1%% *}"; v2="${result##*v2=}"
+  [[ "$v1" -gt 0 && "$v2" -gt 0 && "$v1" -gt "$v2" ]] \
+    || fail "$label: expected mostly v1 with some v2, got $result"
+  pass "$label: weighted split works ($result of 60)"
+}
+
+if $DEMO; then
+  info "Demo: Ingress API vs Gateway API"
+
+  # Ingress: stable route + canary Ingress with controller annotations
+  check_https ingress-demo.localhost / 443 "Ingress API"
+  check_split "Ingress canary (annotations)" ingress-demo.localhost 443
+  if [[ "$INGRESS_MODE" == "both" ]]; then
+    check_split "Ingress canary via Traefik's ingress-nginx provider" ingress-demo.localhost \
+      "$(terraform -chdir="$ROOT_DIR/platform" output -raw traefik_https_port)"
+  fi
+
+  # Gateway API: needs Traefik
+  if $TRAEFIK; then
+    GW_HTTPS="$(terraform -chdir="$ROOT_DIR/platform" output -raw traefik_https_port)"
+    GW_HTTP="$(terraform -chdir="$ROOT_DIR/platform" output -raw traefik_http_port)"
+    GW=gateway-demo.localhost
+
+    check_https "$GW" / "$GW_HTTPS" "Gateway API"
+
+    result="$(count_versions "$GW" "$GW_HTTPS" 10 -H 'X-Version: v2')"
+    [[ "$result" == "v1=0 v2=10" ]] || fail "Header match: expected only v2, got $result"
+    pass "Gateway API header match: X-Version: v2 always reaches v2"
+
+    check_split "Gateway API weights (80/20)" "$GW" "$GW_HTTPS"
+
+    curl -s --cacert "$CA_FILE" --resolve "$GW:$GW_HTTPS:127.0.0.1" "https://$GW:$GW_HTTPS/" \
+      | grep -qi '^X-Routed-By: gateway-api' \
+      || fail "RequestHeaderModifier filter did not add X-Routed-By"
+    pass "Gateway API filter: X-Routed-By header added"
+
+    redirect="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' \
+      --resolve "$GW:$GW_HTTP:127.0.0.1" "http://$GW:$GW_HTTP/")"
+    expected="301 https://$GW/"
+    [[ "$GW_HTTPS" == 443 ]] || expected="301 https://$GW:$GW_HTTPS/"
+    [[ "$redirect" == "$expected" ]] || fail "HTTP→HTTPS redirect: got '$redirect'"
+    pass "Gateway API redirect: http → $redirect"
+
+    accepted="$(kubectl -n demo get httproute whoami \
+      -o jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].status}')"
+    [[ "$accepted" == "True" ]] || fail "HTTPRoute whoami not Accepted by the Gateway"
+    pass "HTTPRoute accepted by traefik/traefik-gateway"
+  fi
+fi
 
 echo -e "\n${GREEN}All checks passed.${NC}"

@@ -63,6 +63,7 @@ urls: ## Print UI URLs and how to log in
 	@echo "Argo CD    https://argocd.localhost      admin / run: make argocd-password"
 	@echo "Grafana    https://grafana.localhost     admin / admin"
 	@echo "Prometheus https://prometheus.localhost"
+	@$(TF) -chdir=platform output -json demo_urls 2>/dev/null | grep -o 'https://[^"]*' | sed 's/^/Demo app   /' || true
 	@echo "Kubeconfig export KUBECONFIG=$(KUBECONFIG_PATH)"
 	@if [ "$$($(TF) -chdir=platform output -raw ingress_mode 2>/dev/null)" = "both" ]; then echo "Traefik    same hosts on port 8443 (side by side with ingress-nginx)"; fi
 

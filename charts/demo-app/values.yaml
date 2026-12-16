@@ -1,0 +1,34 @@
+image:
+  repository: traefik/whoami   # echoes its name and the request it received
+  tag: v1.12.0
+
+# Two versions of the same app, to show canary / weighted routing
+versions:
+  - name: v1
+  - name: v2
+
+# --- Ingress API -----------------------------------------------------------
+# Canary routing with Ingress needs controller-specific annotations
+# (here ingress-nginx's canary annotations, also understood by Traefik's
+# ingress-nginx provider). Nothing about it is portable.
+ingress:
+  enabled: true
+  className: nginx
+  host: ingress-demo.localhost
+  clusterIssuer: local-ca
+  canaryWeight: 20          # percent of traffic to v2
+
+# --- Gateway API -----------------------------------------------------------
+# The same behaviour with standard, portable fields. Requires a Gateway
+# implementation (Traefik in this lab), so Terraform enables it only when
+# Traefik is installed.
+gateway:
+  enabled: false
+  host: gateway-demo.localhost
+  httpsPort: 443            # host port of the HTTPS listener; used by the redirect
+  parentRef:
+    name: traefik-gateway
+    namespace: traefik
+  weights:
+    v1: 80
+    v2: 20

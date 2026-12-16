@@ -52,6 +52,16 @@ resource "helm_release" "ingress_classes" {
   timeout          = 60
 }
 
+# Gateway API CRDs (standard channel). Installed in every mode: the API exists in
+# the cluster even when no controller implements it yet.
+resource "helm_release" "gateway_api_crds" {
+  name             = "gateway-api-crds"
+  chart            = "${local.charts_dir}/gateway-api-crds"
+  namespace        = "ingress-system"
+  create_namespace = true
+  timeout          = 120
+}
+
 resource "helm_release" "nginx_ingress" {
   count = local.nginx_enabled ? 1 : 0
 
@@ -83,7 +93,9 @@ resource "helm_release" "traefik" {
     { name = "traefik.ports.websecure.hostPort", value = tostring(local.traefik_ports.https) },
   ]
 
-  depends_on = [helm_release.ingress_classes]
+  # Needs the Gateway API CRDs (it creates a GatewayClass and a Gateway) and
+  # cert-manager's local CA (it requests the Gateway's certificate).
+  depends_on = [helm_release.ingress_classes, helm_release.gateway_api_crds, helm_release.cluster_issuers]
 }
 
 # --- 2. cert-manager ---
@@ -131,6 +143,26 @@ resource "helm_release" "kube_prometheus_stack" {
   create_namespace  = true
   dependency_update = true
   timeout           = 900
+
+  depends_on = [helm_release.nginx_ingress, helm_release.traefik, helm_release.cluster_issuers]
+}
+
+# --- 6. Demo app: the same app exposed with Ingress and with Gateway API ---
+# docs/ingress-vs-gateway-api.md. The HTTPRoutes need a Gateway implementation,
+# so they are enabled only when Traefik is installed.
+resource "helm_release" "demo_app" {
+  count = var.install_demo ? 1 : 0
+
+  name             = "demo-app"
+  chart            = "${local.charts_dir}/demo-app"
+  namespace        = "demo"
+  create_namespace = true
+  timeout          = 300
+
+  set = [
+    { name = "gateway.enabled", value = tostring(local.traefik_enabled) },
+    { name = "gateway.httpsPort", value = tostring(local.traefik_ports.https) },
+  ]
 
   depends_on = [helm_release.nginx_ingress, helm_release.traefik, helm_release.cluster_issuers]
 }
