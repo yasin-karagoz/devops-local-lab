@@ -28,14 +28,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
 
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: ${{ env.HELM_VERSION }}
 
@@ -48,18 +50,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
 
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: ${{ env.HELM_VERSION }}
 
-      - uses: azure/setup-kubectl@v4
+      - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
         with:
           version: ${{ env.KUBECTL_VERSION }}
 
@@ -72,7 +76,8 @@ jobs:
       - name: Diagnostics
         if: failure()
         run: |
-          export KUBECONFIG=$(terraform -chdir=cluster output -raw kubeconfig_path)
+          KUBECONFIG=$(terraform -chdir=cluster output -raw kubeconfig_path)
+          export KUBECONFIG
           kubectl get nodes -o wide || true
           kubectl get pods -A -o wide || true
           kubectl get certificates,clusterissuers -A || true
@@ -94,18 +99,20 @@ jobs:
       # Monitoring is not needed to prove the migration and keeps this job faster
       TF_VAR_install_monitoring: "false"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
 
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: ${{ env.HELM_VERSION }}
 
-      - uses: azure/setup-kubectl@v4
+      - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
         with:
           version: ${{ env.KUBECTL_VERSION }}
 
@@ -127,7 +134,8 @@ jobs:
       - name: Diagnostics
         if: failure()
         run: |
-          export KUBECONFIG=$(terraform -chdir=cluster output -raw kubeconfig_path)
+          KUBECONFIG=$(terraform -chdir=cluster output -raw kubeconfig_path)
+          export KUBECONFIG
           kubectl get pods -A -o wide || true
           kubectl get ingress,ingressclass -A || true
           kubectl -n traefik logs daemonset/traefik --tail=100 || true
@@ -150,18 +158,20 @@ jobs:
       TF_VAR_install_channels: "false"
       TF_VAR_install_policies: "false"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
 
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: ${{ env.HELM_VERSION }}
 
-      - uses: azure/setup-kubectl@v4
+      - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
         with:
           version: ${{ env.KUBECTL_VERSION }}
 
@@ -180,7 +190,8 @@ jobs:
       - name: Diagnostics
         if: failure()
         run: |
-          export KUBECONFIG=$(terraform -chdir=cluster output -raw kubeconfig_path)
+          KUBECONFIG=$(terraform -chdir=cluster output -raw kubeconfig_path)
+          export KUBECONFIG
           kubectl get pods -A -o wide || true
           kubectl -n argocd get applications -o wide || true
           kubectl -n mesh-demo get gateway,httproute,authorizationpolicy,peerauthentication -o wide || true
