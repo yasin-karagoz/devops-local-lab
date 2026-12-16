@@ -79,3 +79,55 @@ jobs:
       - name: make down
         if: always()
         run: make down
+
+  ingress-migration:
+    name: Ingress migration rehearsal (nginx → both → traefik → rollback)
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Monitoring is not needed to prove the migration and keeps this job faster
+      TF_VAR_install_monitoring: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: ${{ env.KUBECTL_VERSION }}
+
+      - name: Start on ingress-nginx
+        run: make up && make test
+
+      - name: Inventory annotations
+        run: make ingress-inventory
+
+      - name: Run both controllers side by side
+        run: make ingress MODE=both && make test
+
+      - name: Cut over to Traefik
+        run: make ingress MODE=traefik && make test
+
+      - name: Roll back to side by side
+        run: make ingress MODE=both && make test
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          export KUBECONFIG=$(terraform -chdir=cluster output -raw kubeconfig_path)
+          kubectl get pods -A -o wide || true
+          kubectl get ingress,ingressclass -A || true
+          kubectl -n traefik logs daemonset/traefik --tail=100 || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true
+
+      - name: make down
+        if: always()
+        run: make down
