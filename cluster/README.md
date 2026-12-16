@@ -22,7 +22,7 @@ local-k8s-worker2         Ready    <none>          v1.37.0
 
 | Resource | Details |
 |---|---|
-| Kind cluster | 1 control-plane (labelled `ingress-ready=true`, ports 80/443 mapped to the host) + `worker_count` workers |
+| Kind cluster | 1 control-plane (labelled `ingress-ready=true`, ports 80/443 **and 8080/8443** mapped to the host) + `worker_count` workers |
 | Registry | `registry:3` container, published on `127.0.0.1:5001`, attached to the `kind` Docker network |
 | containerd config | `/etc/containerd/certs.d/localhost:5001/hosts.toml` on every node, pointing at the registry container |
 | ConfigMap | `kube-public/local-registry-hosting` ([KEP-1755](https://github.com/kubernetes/enhancements/tree/master/keps/sig-cluster-lifecycle/generic/1755-communicating-a-local-registry)) so tools can discover the registry |
@@ -37,6 +37,7 @@ local-k8s-worker2         Ready    <none>          v1.37.0
 | `registry_name` | `local-registry` | Registry container name |
 | `registry_port` | `5001` | Registry port on the host |
 | `registry_image_tag` | `3` | Registry image tag |
+| `migration_http_port` / `migration_https_port` | `8080` / `8443` | Extra ports for running a second ingress controller during a migration |
 
 ## Outputs
 

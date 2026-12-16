@@ -28,3 +28,11 @@ output "registry_container_name" {
   description = "Name of the local registry Docker container"
   value       = docker_container.registry.name
 }
+
+output "migration_ports" {
+  description = "Host ports reserved for a second ingress controller during migrations"
+  value = {
+    http  = var.migration_http_port
+    https = var.migration_https_port
+  }
+}

@@ -74,6 +74,20 @@ resource "kind_cluster" "this" {
         host_port      = 443
         protocol       = "TCP"
       }
+
+      # Second lane for running a new ingress controller side by side with the
+      # current one during a migration (see docs/ingress-migration.md)
+      extra_port_mappings {
+        container_port = var.migration_http_port
+        host_port      = var.migration_http_port
+        protocol       = "TCP"
+      }
+
+      extra_port_mappings {
+        container_port = var.migration_https_port
+        host_port      = var.migration_https_port
+        protocol       = "TCP"
+      }
     }
 
     dynamic "node" {

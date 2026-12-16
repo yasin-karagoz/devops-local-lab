@@ -38,3 +38,15 @@ variable "registry_image_tag" {
   type        = string
   default     = "3"
 }
+
+variable "migration_http_port" {
+  description = "Extra host port mapped to the control-plane for a second ingress controller (HTTP) during migrations"
+  type        = number
+  default     = 8080
+}
+
+variable "migration_https_port" {
+  description = "Extra host port mapped to the control-plane for a second ingress controller (HTTPS) during migrations"
+  type        = number
+  default     = 8443
+}
