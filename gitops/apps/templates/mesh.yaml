@@ -1,0 +1,82 @@
+{{- if .Values.apps.mesh }}
+# Istio in ambient mode (docs/service-mesh.md): CRDs first, then the control plane and
+# the node agents, then the demo. Apps whose CRDs are not there yet retry.
+{{- $components := list
+      (dict "name" "istio-base" "wave" "0")
+      (dict "name" "istiod" "wave" "1")
+      (dict "name" "istio-cni" "wave" "1")
+      (dict "name" "ztunnel" "wave" "1") }}
+{{- range $components }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ .name }}
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ .wave | quote }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: {{ $.Values.repoURL }}
+    targetRevision: {{ $.Values.revision }}
+    path: charts/{{ .name }}
+    helm:
+      releaseName: {{ .name }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: istio-system
+  # istiod patches its webhooks' CA bundle and failure policy at runtime
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      jqPathExpressions: [".webhooks[]?.clientConfig.caBundle", ".webhooks[]?.failurePolicy"]
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      jqPathExpressions: [".webhooks[]?.clientConfig.caBundle"]
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 10
+      backoff: {duration: 15s, factor: 2, maxDuration: 3m}
+{{- end }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mesh-demo
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.revision }}
+    path: charts/mesh-demo
+    helm:
+      releaseName: mesh-demo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mesh-demo
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - SkipDryRunOnMissingResource=true
+      - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff: {duration: 15s, factor: 2, maxDuration: 3m}
+{{- end }}

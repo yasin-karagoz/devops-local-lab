@@ -1,0 +1,90 @@
+# Waypoint: the per-namespace L7 proxy (Envoy). Only traffic that needs L7 features
+# (HTTP routing, method-level policy, timeouts) pays for it; mTLS and L4 policy are
+# handled by ztunnel on each node.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: waypoint
+  namespace: {{ .Values.namespace }}
+  labels:
+    istio.io/waypoint-for: service
+spec:
+  gatewayClassName: istio-waypoint
+  listeners:
+    - name: mesh
+      port: 15008
+      protocol: HBONE
+---
+# mTLS only: plaintext from outside the mesh is refused
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: strict
+  namespace: {{ .Values.namespace }}
+spec:
+  mtls:
+    mode: STRICT
+---
+# L4, enforced by ztunnel: backend pods accept connections only from the waypoint,
+# so nothing can bypass the L7 policy by calling a pod directly.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: backend-via-waypoint
+  namespace: {{ .Values.namespace }}
+spec:
+  selector:
+    matchLabels: {app: backend}
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/{{ .Values.namespace }}/sa/waypoint"]
+---
+# L7, enforced by the waypoint: only the client's identity, and only GET. Covers the
+# per-version Services too, so calling backend-v1 directly is no way around it.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: backend-client-get-only
+  namespace: {{ .Values.namespace }}
+spec:
+  targetRefs:
+    {{- range list "backend" "backend-v1" "backend-v2" }}
+    - kind: Service
+      group: ""
+      name: {{ . }}
+    {{- end }}
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/{{ .Values.namespace }}/sa/client"]
+      to:
+        - operation:
+            methods: ["GET"]
+---
+# In-mesh routing with the Gateway API (GAMMA): the parent is the Service itself
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: backend
+  namespace: {{ .Values.namespace }}
+spec:
+  parentRefs:
+    - group: ""
+      kind: Service
+      name: backend
+      port: 80
+  rules:
+    - matches:
+        - headers: [{name: x-version, value: v2}]
+      backendRefs:
+        - {name: backend-v2, port: 80}
+      timeouts:
+        request: {{ .Values.route.timeout }}
+    - backendRefs:
+        - {name: backend-v1, port: 80, weight: {{ .Values.route.weights.v1 }}}
+        - {name: backend-v2, port: 80, weight: {{ .Values.route.weights.v2 }}}
+      timeouts:
+        request: {{ .Values.route.timeout }}

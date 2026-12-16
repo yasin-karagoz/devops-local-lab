@@ -1,0 +1,3 @@
+base:
+  # Istio's own CRDs only. The Gateway API CRDs come from charts/gateway-api-crds.
+  defaultRevision: default

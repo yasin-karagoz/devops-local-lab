@@ -36,6 +36,7 @@ Releases in the same step install in parallel.
 | `migration_ports` | `{http=8080, https=8443}` | Traefik's ports while running side by side |
 | `install_demo` | `true` | Install the demo app ([Ingress vs Gateway API](../docs/ingress-vs-gateway-api.md)) |
 | `install_channels` | `true` | Deploy the release-channels demo |
+| `install_mesh` | `false` | Istio ambient and the mesh demo ([guide](../docs/service-mesh.md)); about 1.5 GB more memory |
 | `install_policies` | `true` | Kyverno and the supply-chain policies ([guide](../docs/supply-chain.md)) |
 | `gitops_repo_url` | this repo on GitHub | Repository Argo CD syncs from; use your fork to deploy your own changes |
 | `gitops_revision` | `main` | Branch, tag or commit Argo CD syncs |

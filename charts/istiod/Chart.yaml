@@ -1,0 +1,9 @@
+apiVersion: v2
+name: istiod
+description: Wrapper chart for Istio's istiod chart (ambient mode)
+type: application
+version: 0.1.0
+dependencies:
+  - name: istiod
+    version: 1.30.9
+    repository: oci://gcr.io/istio-release/charts

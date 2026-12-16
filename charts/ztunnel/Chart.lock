@@ -1,0 +1,6 @@
+dependencies:
+- name: ztunnel
+  repository: oci://gcr.io/istio-release/charts
+  version: 1.30.9
+digest: sha256:3727cae1b5bd3370cbf74efbdcaf9985e8effa6bae6aa4be0566039e4168bcc5
+generated: "2026-12-16T12:24:37.475116863Z"

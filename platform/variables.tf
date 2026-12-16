@@ -62,3 +62,9 @@ variable "install_policies" {
   type        = bool
   default     = true
 }
+
+variable "install_mesh" {
+  description = "Install Istio in ambient mode and the service-mesh demo (needs about 1.5 GB more memory)"
+  type        = bool
+  default     = false
+}

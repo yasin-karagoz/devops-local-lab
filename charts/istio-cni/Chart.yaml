@@ -1,0 +1,9 @@
+apiVersion: v2
+name: istio-cni
+description: Wrapper chart for Istio's cni chart (ambient mode)
+type: application
+version: 0.1.0
+dependencies:
+  - name: cni
+    version: 1.30.9
+    repository: oci://gcr.io/istio-release/charts

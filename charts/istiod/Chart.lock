@@ -1,0 +1,6 @@
+dependencies:
+- name: istiod
+  repository: oci://gcr.io/istio-release/charts
+  version: 1.30.9
+digest: sha256:b337155e9db2d33bac6e8d015f48971f205b15493c2dee7458cef613a634737f
+generated: "2026-12-16T12:24:35.729181075Z"

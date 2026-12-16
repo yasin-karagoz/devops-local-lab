@@ -1,0 +1,10 @@
+namespace: mesh-demo          # in the mesh (ambient)
+outsideNamespace: mesh-outside  # not in the mesh, to prove plaintext is refused
+
+images:
+  server: traefik/whoami:v1.12.0
+  client: curlimages/curl:8.24.0
+
+route:
+  weights: {v1: 90, v2: 10}
+  timeout: 2s

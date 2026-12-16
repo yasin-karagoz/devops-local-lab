@@ -1,0 +1,5 @@
+apiVersion: v2
+name: mesh-demo
+description: Istio ambient demo - mTLS, identity-based authorization, in-mesh routing and timeouts
+type: application
+version: 0.1.0

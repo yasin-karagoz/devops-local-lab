@@ -1,0 +1,9 @@
+apiVersion: v2
+name: ztunnel
+description: Wrapper chart for Istio's ztunnel chart (ambient mode)
+type: application
+version: 0.1.0
+dependencies:
+  - name: ztunnel
+    version: 1.30.9
+    repository: oci://gcr.io/istio-release/charts

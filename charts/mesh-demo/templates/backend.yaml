@@ -1,0 +1,58 @@
+{{- range $v := list "v1" "v2" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-{{ $v }}
+  namespace: {{ $.Values.namespace }}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: backend, version: {{ $v }}}}
+  template:
+    metadata: {labels: {app: backend, version: {{ $v }}}}
+    spec:
+      serviceAccountName: backend
+      securityContext: {runAsUser: 65534}
+      containers:
+        - name: whoami
+          image: {{ $.Values.images.server }}
+          env:
+            - {name: WHOAMI_NAME, value: {{ $v }}}
+            - {name: WHOAMI_PORT_NUMBER, value: "8080"}
+          ports: [{name: http, containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /health, port: http}}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 32Mi}
+          {{- include "mesh-demo.container-hardening" . | nindent 10 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-{{ $v }}
+  namespace: {{ $.Values.namespace }}
+spec:
+  selector: {app: backend, version: {{ $v }}}
+  ports: [{name: http, port: 80, targetPort: http}]
+---
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: backend
+  namespace: {{ .Values.namespace }}
+---
+# The service clients call. Routing between versions is done by the HTTPRoute below.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: {{ .Values.namespace }}
+spec:
+  selector: {app: backend}
+  ports: [{name: http, port: 80, targetPort: http}]
+---
+{{ include "mesh-demo.client" (dict "name" "client" "ns" .Values.namespace "ctx" .) }}
+---
+{{ include "mesh-demo.client" (dict "name" "intruder" "ns" .Values.namespace "ctx" .) }}
+---
+{{ include "mesh-demo.client" (dict "name" "outsider" "ns" .Values.outsideNamespace "ctx" .) }}

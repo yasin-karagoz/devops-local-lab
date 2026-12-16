@@ -1,0 +1,9 @@
+apiVersion: v2
+name: istio-base
+description: Wrapper chart for Istio's base chart (ambient mode)
+type: application
+version: 0.1.0
+dependencies:
+  - name: base
+    version: 1.30.9
+    repository: oci://gcr.io/istio-release/charts

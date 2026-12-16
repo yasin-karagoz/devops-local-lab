@@ -9,3 +9,4 @@ apps:
   demo: true
   channels: true
   policies: true
+  mesh: false

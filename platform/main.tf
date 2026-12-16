@@ -153,6 +153,7 @@ resource "helm_release" "argocd_root" {
     { name = "apps.demo", value = tostring(var.install_demo) },
     { name = "apps.channels", value = tostring(var.install_channels) },
     { name = "apps.policies", value = tostring(var.install_policies) },
+    { name = "apps.mesh", value = tostring(var.install_mesh) },
   ]
 
   depends_on = [helm_release.argocd]
