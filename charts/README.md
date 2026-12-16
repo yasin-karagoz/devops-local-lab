@@ -67,6 +67,12 @@ Why this pattern: you maintain only your overrides, upstream fixes arrive by bum
 - Gateway API (only when Traefik is installed): HTTPRoutes for `gateway-demo.localhost` with header matching, 80/20 weights, a header filter and an HTTP→HTTPS redirect
 - Comparison: [docs/ingress-vs-gateway-api.md](../docs/ingress-vs-gateway-api.md)
 
+**argocd-root** (local chart)
+- The one Argo CD Application Terraform creates (`platform`), pointing at [`gitops/apps`](../gitops/apps/) with the cluster facts as values. See [docs/gitops.md](../docs/gitops.md)
+
+**channel-app** (local chart)
+- `traefik/whoami` at the version a release channel pins, with an Ingress at `<channel>.channels.localhost`. Deployed once per file in [`gitops/channels`](../gitops/channels/)
+
 **cert-manager**
 - `crds.enabled: true`: installs the CRDs with the chart
 - `replicaCount: 1`

@@ -40,7 +40,7 @@ make down    # tear it all down
 | Ingress | ingress-nginx today, with a tested, reversible migration to Traefik | [`charts/nginx-ingress`](charts/nginx-ingress/), [`charts/traefik`](charts/traefik/), [docs/ingress-migration.md](docs/ingress-migration.md) |
 | Gateway API | Traefik as the Gateway; the same demo app exposed through Ingress and HTTPRoute | [`charts/gateway-api-crds`](charts/gateway-api-crds/), [`charts/demo-app`](charts/demo-app/), [docs/ingress-vs-gateway-api.md](docs/ingress-vs-gateway-api.md) |
 | TLS | cert-manager + a local root CA | [`charts/cert-manager`](charts/cert-manager/), [`charts/cluster-issuers`](charts/cluster-issuers/) |
-| GitOps | Argo CD | [`charts/argocd`](charts/argocd/) |
+| GitOps | Argo CD: Terraform creates one root app, Argo CD installs the rest from Git, release channels as files | [`gitops/`](gitops/), [docs/gitops.md](docs/gitops.md) |
 | Monitoring | kube-prometheus-stack | [`charts/kube-prometheus-stack`](charts/kube-prometheus-stack/) |
 | Tests | Smoke tests + CI that builds the whole lab on every PR | [`scripts/smoke-test.sh`](scripts/smoke-test.sh), [`.github/workflows/`](.github/workflows/) |
 
@@ -84,11 +84,12 @@ Then open the UIs:
 | Prometheus | https://prometheus.localhost | — |
 | Demo app (Ingress) | https://ingress-demo.localhost | — |
 | Demo app (Gateway API) | https://gateway-demo.localhost:8443 after `make ingress MODE=both` | — |
+| Release channels | https://lab.channels.localhost, `dev.`, `prod.` | — |
 
 Most browsers resolve `*.localhost` to `127.0.0.1` automatically. If yours does not, add this line to `/etc/hosts`:
 
 ```
-127.0.0.1 argocd.localhost grafana.localhost prometheus.localhost ingress-demo.localhost gateway-demo.localhost
+127.0.0.1 argocd.localhost grafana.localhost prometheus.localhost ingress-demo.localhost gateway-demo.localhost lab.channels.localhost dev.channels.localhost prod.channels.localhost
 ```
 
 ### Remove the browser certificate warning (optional)
@@ -134,13 +135,16 @@ kubectl run my-app --image=localhost:5001/my-app:1.0
 ```
 devops-local-lab/
 ├── cluster/            Terraform: Kind cluster + local registry
-├── platform/           Terraform: installs the charts below, in order
+├── platform/           Terraform: bootstrap layer + the Argo CD root app
+├── gitops/             What Argo CD syncs: apps (app of apps), release channels
 ├── charts/             Wrapper Helm charts (upstream chart + local values)
 │   ├── ingress-classes/  IngressClass objects, owned apart from any controller
 │   ├── nginx-ingress/
 │   ├── traefik/          also the Gateway API implementation (GatewayClass + Gateway)
 │   ├── gateway-api-crds/ Gateway API v1.7.0 standard CRDs
 │   ├── demo-app/         whoami v1/v2 behind both an Ingress and an HTTPRoute
+│   ├── argocd-root/      the one Application Terraform creates
+│   ├── channel-app/      deployed once per release channel
 │   ├── cert-manager/
 │   ├── cluster-issuers/  local root CA + `local-ca` ClusterIssuer
 │   ├── argocd/
@@ -157,7 +161,7 @@ devops-local-lab/
 - [x] **Foundation**: reproducible cluster + platform, local CA, smoke tests, CI on every PR
 - [x] **Ingress migration**: ingress-nginx → Traefik side by side, cutover and rollback, rehearsed in CI ([runbook](docs/ingress-migration.md))
 - [x] **Ingress API vs Gateway API**: the same app exposed both ways, tested in CI, with a written comparison ([guide](docs/ingress-vs-gateway-api.md))
-- [ ] **GitOps handoff**: Terraform bootstraps only Argo CD; Argo CD manages the rest (app-of-apps, release channels)
+- [x] **GitOps handoff**: Terraform bootstraps, Argo CD owns the rest from Git (app of apps, release channels, promotion by pull request) ([guide](docs/gitops.md))
 - [ ] **CI/CD and supply chain**: build, scan, sign (cosign) and admission policy (Kyverno)
 - [ ] **Service mesh**: Istio ambient mode (mTLS, authorization, in-mesh traffic shifting with Gateway API, observability, measured cost vs sidecars) ([plan](docs/istio-plan.md))
 - [ ] **Operators in Go**: self-service databases and resource right-sizing

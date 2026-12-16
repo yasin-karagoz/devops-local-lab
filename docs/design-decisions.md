@@ -66,7 +66,7 @@ Short records of the main choices in the lab: what was decided, what else was co
 
 ---
 
-## 7. Terraform installs the platform (for now)
+## 7. Terraform installs the platform (superseded by 12)
 
 **Decision:** Terraform installs every chart in dependency order.
 
@@ -113,3 +113,15 @@ Short records of the main choices in the lab: what was decided, what else was co
 **Why:** Traefik is already the migration target, so one controller serves both APIs and the comparison runs on one data plane. The CRDs are vendored at v1.7.0, the version Traefik v3.8 is built against, and owned by their own release, so upgrading Traefik cannot remove them.
 
 **Trade-off:** the Gateway exists only in `both` and `traefik` modes. In `both` mode it is on the migration ports (8080/8443), so the demo URL carries a port until cutover.
+
+---
+
+## 12. Terraform bootstraps, Argo CD owns
+
+**Decision:** Terraform installs only what Argo CD needs to run and what depends on cluster facts (ingress controllers and host ports, cert-manager, the local CA, Argo CD). It creates one root Application; Argo CD installs everything else from Git. Guide: [gitops.md](gitops.md).
+
+**Alternatives:** Terraform for everything (decision 7: no drift correction, no Git history of what runs); Argo CD for everything, including itself and the ingress controllers (a bad sync can break access to Argo CD, and the ingress cutover needs host-port changes Terraform owns); Flux (equally valid; Argo CD's UI and ApplicationSets make the channels easier to show).
+
+**Why:** this matches how platform teams usually split ownership: infrastructure code builds the cluster and installs the GitOps controller, and Git is the source of truth for the workloads on top. Terraform passes cluster facts down as values on the root app, so the two layers stay in step without Terraform managing app releases.
+
+**Trade-off:** Argo CD reads from GitHub, not your working copy, so local changes under `gitops/` take effect only after a push (or with `gitops_repo_url` pointing at a fork). CI points it at the exact commit under test.
