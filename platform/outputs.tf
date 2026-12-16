@@ -1,19 +1,24 @@
 output "argocd_url" {
-  description = "ArgoCD UI URL (add argocd.localhost to /etc/hosts if needed)"
+  description = "Argo CD UI"
   value       = "https://argocd.localhost"
 }
 
 output "grafana_url" {
-  description = "Grafana UI URL"
-  value       = "https://grafana.localhost"
+  description = "Grafana UI (null when monitoring is not installed)"
+  value       = var.install_monitoring ? "https://grafana.localhost" : null
 }
 
 output "prometheus_url" {
-  description = "Prometheus UI URL"
-  value       = "https://prometheus.localhost"
+  description = "Prometheus UI (null when monitoring is not installed)"
+  value       = var.install_monitoring ? "https://prometheus.localhost" : null
 }
 
 output "argocd_initial_password_cmd" {
-  description = "Command to get the initial ArgoCD admin password"
-  value       = "kubectl --kubeconfig=${var.kubeconfig_path} get secret argocd-initial-admin-secret -n argocd -o jsonpath='{.data.password}' | base64 -d"
+  description = "Command that prints the initial Argo CD admin password"
+  value       = "kubectl --kubeconfig=${local.kubeconfig_path} -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d"
+}
+
+output "ca_certificate_cmd" {
+  description = "Command that saves the lab's root CA certificate to local-ca.crt (trust it once to remove browser warnings)"
+  value       = "kubectl --kubeconfig=${local.kubeconfig_path} -n cert-manager get secret local-ca-root -o jsonpath='{.data.ca\\.crt}' | base64 -d > local-ca.crt"
 }

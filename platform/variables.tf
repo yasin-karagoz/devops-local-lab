@@ -1,12 +1,11 @@
 variable "kubeconfig_path" {
-  description = "Path to the kubeconfig file (output from project 01)"
+  description = "Path to the cluster kubeconfig. Leave null to read it from ../cluster/terraform.tfstate."
   type        = string
-  default     = "../01-local-k8s-cluster/local-k8s-config"
+  default     = null
 }
 
-variable "helm_charts_path" {
-  description = "Absolute path to the helm-charts repo on your machine"
-  type        = string
-  # Override this if your helm-charts repo is in a different location
-  default     = "~/personal/helm-charts/charts"
+variable "install_monitoring" {
+  description = "Install kube-prometheus-stack (Prometheus, Grafana, Alertmanager). Set false for the lite profile."
+  type        = bool
+  default     = true
 }
