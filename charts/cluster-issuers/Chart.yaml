@@ -1,0 +1,5 @@
+apiVersion: v2
+name: cluster-issuers
+description: Local certificate authority for the lab - a self-signed root CA and a ClusterIssuer that signs with it
+type: application
+version: 1.0.0

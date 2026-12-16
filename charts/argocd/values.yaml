@@ -12,7 +12,7 @@ argo-cd:
       server.insecure: true
 
     cm:
-      # Allow anonymous read access to apps (handy for local demos)
+      # Anonymous access stays off; log in as admin
       users.anonymous.enabled: "false"
 
     rbac:
@@ -30,7 +30,7 @@ argo-cd:
       hostname: argocd.localhost
       tls: true
       annotations:
-        cert-manager.io/cluster-issuer: selfsigned-issuer
+        cert-manager.io/cluster-issuer: local-ca
         nginx.ingress.kubernetes.io/ssl-passthrough: "false"
         nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
 

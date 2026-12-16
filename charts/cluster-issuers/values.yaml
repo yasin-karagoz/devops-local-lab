@@ -1,0 +1,10 @@
+# Name of the ClusterIssuer that ingresses reference with
+#   cert-manager.io/cluster-issuer: <caIssuerName>
+caIssuerName: local-ca
+
+# The root CA certificate cert-manager creates (stored as a Secret in the release namespace)
+ca:
+  commonName: DevOps Local Lab CA
+  secretName: local-ca-root
+  duration: 87600h   # 10 years
+  renewBefore: 720h  # 30 days

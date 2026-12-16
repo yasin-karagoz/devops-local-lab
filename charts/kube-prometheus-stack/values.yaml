@@ -10,11 +10,15 @@ kube-prometheus-stack:
 
   grafana:
     enabled: true
+    # Local lab only. Replaced by a sealed secret in the security milestone.
     adminPassword: "admin"
 
     ingress:
       enabled: true
       ingressClassName: nginx
+      annotations:
+        # Without this annotation cert-manager issues no certificate and nginx serves its fake default cert
+        cert-manager.io/cluster-issuer: local-ca
       hosts:
         - grafana.localhost
       tls:
@@ -33,16 +37,14 @@ kube-prometheus-stack:
     ingress:
       enabled: true
       ingressClassName: nginx
+      annotations:
+        cert-manager.io/cluster-issuer: local-ca
       hosts:
         - prometheus.localhost
       tls:
         - secretName: prometheus-tls
           hosts:
             - prometheus.localhost
-
-  # Single replicas — saves RAM on a laptop
-  prometheusOperator:
-    replicas: 1
 
   kubeStateMetrics:
     enabled: true
