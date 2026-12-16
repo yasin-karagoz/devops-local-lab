@@ -38,3 +38,21 @@ variable "install_demo" {
   type        = bool
   default     = true
 }
+
+variable "install_channels" {
+  description = "Deploy the release-channels demo (one app per file in gitops/channels)"
+  type        = bool
+  default     = true
+}
+
+variable "gitops_repo_url" {
+  description = "Git repository Argo CD syncs from. Point it at your fork to try your own changes"
+  type        = string
+  default     = "https://github.com/yasin-karagoz/devops-local-lab.git"
+}
+
+variable "gitops_revision" {
+  description = "Branch, tag or commit Argo CD syncs (CI sets it to the branch under test)"
+  type        = string
+  default     = "main"
+}

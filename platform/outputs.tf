@@ -45,3 +45,17 @@ output "demo_urls" {
     gateway = local.traefik_enabled ? "https://gateway-demo.localhost${local.traefik_ports.https == 443 ? "" : ":${local.traefik_ports.https}"}" : null
   } : null
 }
+
+output "gitops_applications" {
+  description = "Argo CD Applications the root app creates (the smoke test waits for each)"
+  value = concat(
+    var.install_monitoring ? ["monitoring"] : [],
+    var.install_demo ? ["demo-app"] : [],
+    var.install_channels ? [for f in sort(fileset("${path.module}/../gitops/channels", "*.yaml")) : "channel-${trimsuffix(f, ".yaml")}"] : [],
+  )
+}
+
+output "gitops_source" {
+  description = "Where Argo CD syncs from"
+  value       = "${var.gitops_repo_url}@${var.gitops_revision}"
+}

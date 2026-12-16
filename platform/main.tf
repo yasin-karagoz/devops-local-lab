@@ -133,36 +133,42 @@ resource "helm_release" "argocd" {
   depends_on = [helm_release.nginx_ingress, helm_release.traefik, helm_release.cluster_issuers]
 }
 
-# --- 5. Monitoring: Prometheus, Grafana, Alertmanager ---
-resource "helm_release" "kube_prometheus_stack" {
-  count = var.install_monitoring ? 1 : 0
-
-  name              = "kube-prometheus-stack"
-  chart             = "${local.charts_dir}/kube-prometheus-stack"
-  namespace         = "monitoring"
-  create_namespace  = true
-  dependency_update = true
-  timeout           = 900
-
-  depends_on = [helm_release.nginx_ingress, helm_release.traefik, helm_release.cluster_issuers]
-}
-
-# --- 6. Demo app: the same app exposed with Ingress and with Gateway API ---
-# docs/ingress-vs-gateway-api.md. The HTTPRoutes need a Gateway implementation,
-# so they are enabled only when Traefik is installed.
-resource "helm_release" "demo_app" {
-  count = var.install_demo ? 1 : 0
-
-  name             = "demo-app"
-  chart            = "${local.charts_dir}/demo-app"
-  namespace        = "demo"
-  create_namespace = true
-  timeout          = 300
+# --- 5. Hand over to Argo CD ---
+# Terraform creates one root Application (app of apps). Argo CD then installs and keeps
+# in sync everything under gitops/apps from Git: monitoring, the demo app and the
+# release channels. Terraform passes the cluster facts it owns (ingress mode, ports).
+# docs/gitops.md
+resource "helm_release" "argocd_root" {
+  name      = "argocd-root"
+  chart     = "${local.charts_dir}/argocd-root"
+  namespace = "argocd"
+  timeout   = 120
 
   set = [
-    { name = "gateway.enabled", value = tostring(local.traefik_enabled) },
-    { name = "gateway.httpsPort", value = tostring(local.traefik_ports.https) },
+    { name = "repoURL", value = var.gitops_repo_url },
+    { name = "revision", value = var.gitops_revision },
+    { name = "cluster.ingressMode", value = var.ingress_mode },
+    { name = "cluster.traefikHttpsPort", value = tostring(local.traefik_ports.https) },
+    { name = "apps.monitoring", value = tostring(var.install_monitoring) },
+    { name = "apps.demo", value = tostring(var.install_demo) },
+    { name = "apps.channels", value = tostring(var.install_channels) },
   ]
 
-  depends_on = [helm_release.nginx_ingress, helm_release.traefik, helm_release.cluster_issuers]
+  depends_on = [helm_release.argocd]
+}
+
+# Monitoring and the demo app used to be Helm releases here. Forget them without
+# uninstalling; Argo CD adopts the same objects. On an older lab, `make reset` is cleaner.
+removed {
+  from = helm_release.kube_prometheus_stack
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = helm_release.demo_app
+  lifecycle {
+    destroy = false
+  }
 }

@@ -1,6 +1,6 @@
 # platform/ — Platform stack
 
-Terraform that installs the wrapper charts from [`../charts`](../charts/) onto the cluster from [`../cluster`](../cluster/), in dependency order.
+Terraform that installs the bootstrap layer from [`../charts`](../charts/) onto the cluster from [`../cluster`](../cluster/), then hands over to Argo CD. See [GitOps](../docs/gitops.md).
 
 ```bash
 make platform      # from the repo root
@@ -17,8 +17,7 @@ make platform      # from the repo root
 | 1 | `cert-manager` | `cert-manager` | Certificate management (CRDs included) |
 | 2 | `cluster-issuers` | `cert-manager` | Local root CA + `local-ca` ClusterIssuer |
 | 3 | `argocd` | `argocd` | GitOps controller, UI at https://argocd.localhost |
-| 3 | `kube-prometheus-stack` | `monitoring` | Prometheus, Grafana, Alertmanager (skipped with `LITE=1`) |
-| 4 | `demo-app` | `demo` | Ingress vs Gateway API demo; HTTPRoutes only when Traefik is installed |
+| 4 | `argocd-root` | `argocd` | The root Argo CD Application. Argo CD then installs monitoring, the demo app and the release channels from [`gitops/`](../gitops/) ([GitOps](../docs/gitops.md)) |
 
 Releases in the same step install in parallel.
 
@@ -36,6 +35,9 @@ Releases in the same step install in parallel.
 | `ingress_mode` | `nginx` | `nginx`, `both` or `traefik`; set with `make ingress MODE=...` ([runbook](../docs/ingress-migration.md)) |
 | `migration_ports` | `{http=8080, https=8443}` | Traefik's ports while running side by side |
 | `install_demo` | `true` | Install the demo app ([Ingress vs Gateway API](../docs/ingress-vs-gateway-api.md)) |
+| `install_channels` | `true` | Deploy the release-channels demo |
+| `gitops_repo_url` | this repo on GitHub | Repository Argo CD syncs from; use your fork to deploy your own changes |
+| `gitops_revision` | `main` | Branch, tag or commit Argo CD syncs |
 
 ## Outputs
 
@@ -46,6 +48,7 @@ Releases in the same step install in parallel.
 | `ca_certificate_cmd` | Saves the root CA certificate to `local-ca.crt` |
 | `ingress_mode`, `traefik_http_port`, `traefik_https_port` | Current migration state (used by the smoke test) |
 | `demo_urls` | Demo app URLs, Ingress and Gateway API |
+| `gitops_applications`, `gitops_source` | What Argo CD should be running, and from where |
 
 ## Teardown
 

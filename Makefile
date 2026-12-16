@@ -17,7 +17,7 @@ endif
 TF := terraform
 APPLY := apply -auto-approve -input=false
 DESTROY := destroy -auto-approve -input=false
-CHARTS := $(wildcard charts/*/Chart.yaml)
+CHARTS := $(wildcard charts/*/Chart.yaml) gitops/apps/Chart.yaml
 KUBECONFIG_PATH = $(shell $(TF) -chdir=cluster output -raw kubeconfig_path 2>/dev/null)
 
 .PHONY: help
@@ -64,6 +64,7 @@ urls: ## Print UI URLs and how to log in
 	@echo "Grafana    https://grafana.localhost     admin / admin"
 	@echo "Prometheus https://prometheus.localhost"
 	@$(TF) -chdir=platform output -json demo_urls 2>/dev/null | grep -o 'https://[^"]*' | sed 's/^/Demo app   /' || true
+	@for f in gitops/channels/*.yaml; do n=$$(basename $$f .yaml); echo "Channel    https://$$n.channels.localhost  ($$(awk '/^version:/ {print $$2}' $$f))"; done
 	@echo "Kubeconfig export KUBECONFIG=$(KUBECONFIG_PATH)"
 	@if [ "$$($(TF) -chdir=platform output -raw ingress_mode 2>/dev/null)" = "both" ]; then echo "Traefik    same hosts on port 8443 (side by side with ingress-nginx)"; fi
 

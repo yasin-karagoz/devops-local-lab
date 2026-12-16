@@ -90,8 +90,6 @@ wait_workloads() {
 
 ns_exists() { kubectl get namespace "$1" >/dev/null 2>&1; }
 
-MONITORING=false
-ns_exists monitoring && MONITORING=true
 
 # Which ingress controller(s) should be serving (see docs/ingress-migration.md)
 INGRESS_MODE="$(terraform -chdir="$ROOT_DIR/platform" output -raw ingress_mode 2>/dev/null || echo nginx)"
@@ -108,6 +106,32 @@ for ns in "${CONTROLLER_NAMESPACES[@]}" cert-manager argocd; do
   ns_exists "$ns" || fail "Namespace $ns is missing"
   wait_workloads "$ns"
 done
+
+# ── GitOps: Argo CD installs everything above the bootstrap layer ─────
+info "GitOps: $(terraform -chdir="$ROOT_DIR/platform" output -raw gitops_source)"
+
+app_state() {
+  kubectl -n argocd get application "$1" \
+    -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true
+}
+wait_app() {
+  local name="$1" state=""
+  for _ in $(seq 1 90); do   # up to 15 minutes: the first sync downloads charts
+    state="$(app_state "$name")"
+    [[ "$state" == "Synced/Healthy" ]] && { pass "Argo CD app $name: Synced, Healthy"; return 0; }
+    sleep 10
+  done
+  kubectl -n argocd get applications || true
+  kubectl -n argocd get application "$name" -o jsonpath='{.status.conditions}{"\n"}{.status.operationState.message}{"\n"}' || true
+  fail "Argo CD app $name is '${state:-missing}', expected Synced/Healthy"
+}
+
+wait_app platform
+APPS="$(terraform -chdir="$ROOT_DIR/platform" output -json gitops_applications | tr -d '[]"' | tr ',' ' ')"
+for app in $APPS; do wait_app "$app"; done
+
+has_app() { [[ " $APPS " == *" $1 "* ]]; }
+MONITORING=false; has_app monitoring && MONITORING=true
 $MONITORING && wait_workloads monitoring
 
 # After cutover, ingress-nginx must really be gone, but its IngressClass must stay
@@ -123,8 +147,8 @@ kubectl wait --for=condition=Ready clusterissuer/local-ca --timeout=60s >/dev/nu
   || fail "ClusterIssuer local-ca is not Ready"
 pass "ClusterIssuer local-ca Ready"
 
-DEMO=false
-ns_exists demo && DEMO=true
+DEMO=false; has_app demo-app && DEMO=true
+CHANNELS=(); for app in $APPS; do [[ "$app" == channel-* ]] && CHANNELS+=("${app#channel-}"); done
 TRAEFIK=false
 [[ "$INGRESS_MODE" != "nginx" ]] && TRAEFIK=true
 
@@ -134,6 +158,7 @@ CERT_NAMESPACES=(argocd)
 $MONITORING && CERT_NAMESPACES+=(monitoring)
 $DEMO && CERT_NAMESPACES+=(demo)
 $TRAEFIK && CERT_NAMESPACES+=(traefik)
+for ch in "${CHANNELS[@]}"; do CERT_NAMESPACES+=("channel-$ch"); done
 for ns in "${CERT_NAMESPACES[@]}"; do
   kubectl -n "$ns" wait --for=condition=Ready certificate --all --timeout=120s >/dev/null \
     || fail "Certificates in $ns are not Ready"
@@ -232,10 +257,15 @@ if $DEMO; then
       || fail "RequestHeaderModifier filter did not add X-Routed-By"
     pass "Gateway API filter: X-Routed-By header added"
 
-    redirect="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' \
-      --resolve "$GW:$GW_HTTP:127.0.0.1" "http://$GW:$GW_HTTP/")"
     expected="301 https://$GW/"
     [[ "$GW_HTTPS" == 443 ]] || expected="301 https://$GW:$GW_HTTPS/"
+    # Argo CD applies a mode change within seconds to minutes; give it time
+    for _ in $(seq 1 36); do
+      redirect="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' \
+        --resolve "$GW:$GW_HTTP:127.0.0.1" "http://$GW:$GW_HTTP/" || true)"
+      [[ "$redirect" == "$expected" ]] && break
+      sleep 5
+    done
     [[ "$redirect" == "$expected" ]] || fail "HTTP→HTTPS redirect: got '$redirect'"
     pass "Gateway API redirect: http → $redirect"
 
@@ -244,6 +274,22 @@ if $DEMO; then
     [[ "$accepted" == "True" ]] || fail "HTTPRoute whoami not Accepted by the Gateway"
     pass "HTTPRoute accepted by traefik/traefik-gateway"
   fi
+fi
+
+# ── Release channels (GitOps) ────────────────────────────────
+if [[ ${#CHANNELS[@]} -gt 0 ]]; then
+  info "Release channels"
+  for ch in "${CHANNELS[@]}"; do
+    file="$ROOT_DIR/gitops/channels/$ch.yaml"
+    version="$(awk '/^version:/ {print $2}' "$file")"
+    [[ "$(awk '/^name:/ {print $2}' "$file")" == "$ch" ]] || fail "$file: name must match the file name"
+    wait_workloads "channel-$ch"
+    image="$(kubectl -n "channel-$ch" get deploy whoami -o jsonpath='{.spec.template.spec.containers[0].image}')"
+    [[ "$image" == *":$version" ]] || fail "channel $ch runs $image, Git pins $version"
+    body="$(curl -s --cacert "$CA_FILE" --resolve "$ch.channels.localhost:443:127.0.0.1" "https://$ch.channels.localhost/")"
+    [[ "$body" == *"Name: $ch@$version"* ]] || fail "https://$ch.channels.localhost did not answer as $ch@$version"
+    pass "channel $ch serves $version, as pinned in gitops/channels/$ch.yaml"
+  done
 fi
 
 echo -e "\n${GREEN}All checks passed.${NC}"

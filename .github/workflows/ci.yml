@@ -18,6 +18,9 @@ env:
   HELM_VERSION: v3.22.2
   KUBECTL_VERSION: v1.37.4
   CHECKPOINT_DISABLE: "1"
+  # Argo CD syncs the commit under test, from the repository it was pushed to
+  TF_VAR_gitops_repo_url: https://github.com/${{ github.event.pull_request.head.repo.full_name || github.repository }}.git
+  TF_VAR_gitops_revision: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
   lint:
@@ -75,6 +78,8 @@ jobs:
           kubectl get certificates,clusterissuers -A || true
           kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true
           helm list -A || true
+          kubectl -n argocd get applications,applicationsets -o wide || true
+          kubectl -n argocd logs deploy/argocd-repo-server --tail=80 || true
 
       - name: make down
         if: always()
@@ -126,6 +131,7 @@ jobs:
           kubectl get pods -A -o wide || true
           kubectl get ingress,ingressclass -A || true
           kubectl -n traefik logs daemonset/traefik --tail=100 || true
+          kubectl -n argocd get applications -o wide || true
           kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true
 
       - name: make down
