@@ -51,6 +51,7 @@ output "gitops_applications" {
   value = concat(
     var.install_monitoring ? ["monitoring"] : [],
     var.install_demo ? ["demo-app"] : [],
+    var.install_policies ? ["kyverno", "policies"] : [],
     var.install_channels ? [for f in sort(fileset("${path.module}/../gitops/channels", "*.yaml")) : "channel-${trimsuffix(f, ".yaml")}"] : [],
   )
 }

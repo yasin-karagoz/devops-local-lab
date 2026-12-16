@@ -1,0 +1,9 @@
+apiVersion: v2
+name: kyverno
+description: Wrapper chart for Kyverno, the admission controller that enforces the lab's policies
+type: application
+version: 0.1.0
+dependencies:
+  - name: kyverno
+    version: 3.10.0          # Kyverno v1.20.0
+    repository: https://kyverno.github.io/kyverno/

@@ -1,0 +1,11 @@
+kyverno:
+  # One replica of each controller is enough for a laptop
+  admissionController:
+    replicas: 1
+  backgroundController:
+    replicas: 1
+  reportsController:
+    replicas: 1
+  # Cleanup policies are not used in the lab
+  cleanupController:
+    enabled: false

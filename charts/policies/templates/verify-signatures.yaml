@@ -1,0 +1,35 @@
+# Only images signed by a trusted publisher may run. Signatures are keyless (Sigstore):
+# the publisher's identity is in a short-lived certificate recorded in the public
+# transparency log, so there is no key to distribute or leak.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-image-signatures
+  annotations:
+    policies.kyverno.io/description: Every container image must be signed by a trusted publisher.
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 30
+  {{- include "policies.match" . | nindent 2 }}
+  # Rewrite tags to the verified digest, so the image that runs is the image that was checked
+  validationConfigurations:
+    mutateDigest: true
+    verifyDigest: true
+    required: true
+  attestors:
+    {{- range .Values.trustedPublishers }}
+    - name: {{ .name }}
+      cosign:
+        keyless:
+          identities:
+            - issuer: {{ .issuer }}
+              subject: {{ .subject }}
+        ctlog:
+          url: https://rekor.sigstore.dev
+    {{- end }}
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [{{ range $i, $p := .Values.trustedPublishers }}{{ if $i }}, {{ end }}attestors.{{ $p.name }}{{ end }}])).all(n, n > 0)
+      message: image is not signed by a trusted publisher

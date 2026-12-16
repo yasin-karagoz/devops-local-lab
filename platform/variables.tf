@@ -56,3 +56,9 @@ variable "gitops_revision" {
   type        = string
   default     = "main"
 }
+
+variable "install_policies" {
+  description = "Install Kyverno and the supply-chain policies (signature verification, workload rules)"
+  type        = bool
+  default     = true
+}

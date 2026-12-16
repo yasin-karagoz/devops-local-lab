@@ -1,0 +1,7 @@
+# A namespace where every policy is enforced. Label any namespace the same way to opt it in.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Values.demoNamespace }}
+  labels:
+    {{ .Values.enforcedLabel.key }}: {{ .Values.enforcedLabel.value | quote }}

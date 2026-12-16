@@ -1,0 +1,12 @@
+# Namespaces with this label get the policies enforced (Deny). The chart creates one.
+enforcedLabel:
+  key: lab.devops/policy
+  value: enforced
+demoNamespace: secure-apps
+
+# Publishers whose keyless (Sigstore) signatures the cluster trusts. An image must be
+# signed by at least one of them.
+trustedPublishers:
+  - name: distroless
+    issuer: https://accounts.google.com
+    subject: keyless@distroless.iam.gserviceaccount.com

@@ -1,0 +1,52 @@
+# Workload rules, written in CEL like Kubernetes ValidatingAdmissionPolicy.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-latest-tag
+  annotations:
+    policies.kyverno.io/description: Images must be pinned to a version or digest, never latest.
+spec:
+  validationActions: [Deny]
+  {{- include "policies.match" . | nindent 2 }}
+  validations:
+    # Runs after the signature policy may have appended a digest (img:tag@sha256:...),
+    # so ":latest" is rejected with or without one.
+    - expression: >-
+        object.spec.containers.all(c, !c.image.matches(':latest(@|$)') &&
+          (c.image.contains('@sha256:') || c.image.matches('^[^@]+:[^:/@]+$')))
+      message: images must use a version tag or a digest, not latest or no tag
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-resources
+  annotations:
+    policies.kyverno.io/description: Containers must request CPU and memory and limit memory.
+spec:
+  validationActions: [Deny]
+  {{- include "policies.match" . | nindent 2 }}
+  validations:
+    - expression: >-
+        object.spec.containers.all(c,
+          has(c.resources) && has(c.resources.requests) &&
+          'cpu' in c.resources.requests && 'memory' in c.resources.requests &&
+          has(c.resources.limits) && 'memory' in c.resources.limits)
+      message: every container needs cpu and memory requests and a memory limit
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-non-root
+  annotations:
+    policies.kyverno.io/description: Pods must run as non-root without privilege escalation.
+spec:
+  validationActions: [Deny]
+  {{- include "policies.match" . | nindent 2 }}
+  validations:
+    - expression: >-
+        object.spec.containers.all(c,
+          ((has(c.securityContext) && has(c.securityContext.runAsNonRoot) && c.securityContext.runAsNonRoot) ||
+           (has(object.spec.securityContext) && has(object.spec.securityContext.runAsNonRoot) && object.spec.securityContext.runAsNonRoot)) &&
+          has(c.securityContext) && has(c.securityContext.allowPrivilegeEscalation) &&
+          !c.securityContext.allowPrivilegeEscalation)
+      message: containers must set runAsNonRoot=true and allowPrivilegeEscalation=false

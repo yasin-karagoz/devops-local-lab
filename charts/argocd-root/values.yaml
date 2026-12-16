@@ -11,3 +11,4 @@ apps:
   monitoring: true
   demo: true
   channels: true
+  policies: true

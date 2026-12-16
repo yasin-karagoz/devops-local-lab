@@ -1,0 +1,5 @@
+apiVersion: v2
+name: policies
+description: Supply-chain and workload policies, enforced by Kyverno in namespaces that opt in
+type: application
+version: 0.1.0
