@@ -137,3 +137,52 @@ jobs:
       - name: make down
         if: always()
         run: make down
+
+  mesh:
+    name: Service mesh (Istio ambient)
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TF_VAR_install_mesh: "true"
+      # Keep the runner for the mesh: the other apps are tested by the jobs above
+      TF_VAR_install_monitoring: "false"
+      TF_VAR_install_channels: "false"
+      TF_VAR_install_policies: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: ${{ env.KUBECTL_VERSION }}
+
+      - name: make up (with Istio)
+        run: make up
+
+      - name: make test
+        run: make test
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          export KUBECONFIG=$(terraform -chdir=cluster output -raw kubeconfig_path)
+          kubectl get pods -A -o wide || true
+          kubectl -n argocd get applications -o wide || true
+          kubectl -n mesh-demo get gateway,httproute,authorizationpolicy,peerauthentication -o wide || true
+          kubectl -n istio-system logs deploy/istiod --tail=80 || true
+          kubectl -n istio-system logs daemonset/ztunnel --tail=80 || true
+          kubectl -n mesh-demo logs deploy/waypoint --tail=80 || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true
+
+      - name: make down
+        if: always()
+        run: make down

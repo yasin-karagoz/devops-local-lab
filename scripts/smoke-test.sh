@@ -322,6 +322,57 @@ if has_app policies; then
   expect_denied "may run as root" "runAsNonRoot" "$SIGNED" root
 fi
 
+# ── Service mesh: Istio ambient (docs/service-mesh.md) ───────
+if has_app mesh-demo; then
+  info "Service mesh (Istio ambient)"
+  wait_workloads istio-system
+  kubectl -n mesh-demo wait gateway/waypoint --for=condition=Programmed --timeout=180s >/dev/null \
+    || fail "waypoint Gateway not Programmed"
+  wait_workloads mesh-demo
+  wait_workloads mesh-outside
+
+  # HTTP status of a request made from inside a pod; 000 means the connection failed
+  call() {
+    local ns="$1" from="$2"; shift 2
+    kubectl -n "$ns" exec "deploy/$from" -- curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$@" 2>/dev/null || true
+  }
+  expect_code() {
+    local want="$1" label="$2"; shift 2
+    local got; got="$(call "$@")"
+    [[ "$got" == "$want" ]] || fail "$label: expected HTTP $want, got $got"
+    pass "$label"
+  }
+
+  # The first request may race the mesh config reaching ztunnel and the waypoint
+  code=""
+  for _ in $(seq 1 30); do
+    code="$(call mesh-demo client http://backend/)"
+    [[ "$code" == 200 ]] && break
+    sleep 5
+  done
+  [[ "$code" == 200 ]] || fail "client → backend: expected 200, got $code"
+  pass "client → backend through ztunnel (mTLS) and the waypoint: 200"
+
+  expect_code 403 "L7 policy: POST from client denied by the waypoint" mesh-demo client -X POST http://backend/
+  expect_code 403 "identity policy: intruder service account denied" mesh-demo intruder http://backend/
+  expect_code 403 "no bypass: intruder calling backend-v1 directly denied" mesh-demo intruder http://backend-v1/
+  expect_code 000 "STRICT mTLS: plaintext from outside the mesh refused" mesh-outside outsider http://backend.mesh-demo/
+  expect_code 504 "timeout: request over 2s cut by the route" mesh-demo client "http://backend/?wait=3s"
+
+  names() {  # n requests from client, prints "v1=.. v2=.."
+    kubectl -n mesh-demo exec deploy/client -- sh -c \
+      "for i in \$(seq $1); do curl -s --max-time 5 $2 http://backend/ | grep '^Name:'; done" 2>/dev/null \
+      | awk '{c[$2]++} END {printf "v1=%d v2=%d", c["v1"], c["v2"]}'
+  }
+  result="$(names 10 "-H x-version:v2")"
+  [[ "$result" == "v1=0 v2=10" ]] || fail "header route: expected only v2, got $result"
+  pass "HTTPRoute header match: x-version: v2 always reaches v2"
+  result="$(names 60 "")"
+  v1="${result#v1=}"; v1="${v1%% *}"; v2="${result##*v2=}"
+  [[ "$v1" -gt "$v2" && "$v2" -gt 0 ]] || fail "weighted route: expected mostly v1 with some v2, got $result"
+  pass "HTTPRoute weights 90/10 inside the mesh ($result of 60)"
+fi
+
 # ── Release channels (GitOps) ────────────────────────────────
 if [[ ${#CHANNELS[@]} -gt 0 ]]; then
   info "Release channels"
