@@ -7,18 +7,28 @@ tested as often as the code.
 
 ## The scenario
 
-A change renames the Service port of the channel app from `http` to `web`:
+A change renames the channel app's port to `web` in the Service, but not in the
+Deployment:
 
 ```diff
  # charts/channel-app/templates/app.yaml (Service)
 -    - {name: http, port: 80, targetPort: http}
-+    - {name: web, port: 80, targetPort: http}
++    - {name: web, port: 80, targetPort: web}
 ```
 
-It looks harmless, and every low-level check stays green: the pods are ready, the
-Deployment is fine and Argo CD applies the change without an error. But the
-Ingress still sends traffic to port `http`, which no longer exists, so every
-request fails. Because the chart is shared, all channels break at once.
+It looks harmless, and every low-level check stays green: the pods are ready
+(their readiness probe uses the container port, still called `http`), the
+Deployment is fine, and Argo CD applies the change without an error. But the
+Service's `targetPort` now names a port no container has, so the Service has no
+endpoints and every request through the Ingress fails. Because the chart is
+shared, all channels break at once.
+
+**The first version of this game day did not break anything.** It renamed only
+the Service port's *name* and kept `targetPort: http`. ingress-nginx matches an
+Ingress backend port against the Service port's number, name **or targetPort**,
+so traffic kept flowing; the game day failed because the page never fired, which
+is the correct result for a change with no impact. A game day that cannot break
+the system tests nothing, so the scenario was changed to the one above.
 
 ## What the script does
 

@@ -30,7 +30,7 @@ DETECT_TIMEOUT="${GAMEDAY_DETECT_TIMEOUT:-1200}"
 ALERT=ChannelAvailabilityFastBurn
 FAULT_FILE=charts/channel-app/templates/app.yaml
 GOOD_PORT='- {name: http, port: 80, targetPort: http}'
-BAD_PORT='- {name: web, port: 80, targetPort: http}'
+BAD_PORT='- {name: web, port: 80, targetPort: web}'
 
 GREEN='\033[0;32m'; RED='\033[0;31m'; YELLOW='\033[1;33m'; NC='\033[0m'
 pass() { echo -e "${GREEN}✔ $1${NC}"; }
@@ -155,21 +155,28 @@ done
 pass "Preflight: ${CHANNELS[*]} healthy, checks passing, no page"
 
 # ── 2. Inject the fault ──────────────────────────────────────
-# A plausible change: rename the Service port. The Deployment is fine and the
-# readiness probe passes, but the Ingress still asks for port "http".
+# A plausible change: rename the port to "web" in the Service but not in the
+# Deployment. The pods stay ready (their probe uses the container port "http"),
+# but the Service's targetPort now names a port no container has, so it has no
+# endpoints. (Renaming only the Service port name is not enough: ingress-nginx
+# also matches the Ingress backend port against the Service's targetPort.)
 sed "s/$GOOD_PORT/$BAD_PORT/" "$WT/$FAULT_FILE" >"$WT/$FAULT_FILE.new" && mv "$WT/$FAULT_FILE.new" "$WT/$FAULT_FILE"
 git -C "$WT" commit -q -am "Game day: rename the whoami Service port to web"
 BAD="$(git -C "$WT" rev-parse HEAD)"
 INJECTED=true
 git -C "$WT" push -q "$REMOTE" "HEAD:refs/heads/$BRANCH"
-mark inject "Bad commit \`${BAD:0:7}\` pushed: Service port renamed \`http\` → \`web\`"
+mark inject "Bad commit \`${BAD:0:7}\` pushed: Service port and targetPort renamed \`http\` → \`web\`"
 
 deploy_and_wait "$BAD"
 mark deployed "Argo CD synced \`${BAD:0:7}\` to every channel. Argo CD reports: $(app_states)"
 
 # ── 3. Detect ────────────────────────────────────────────────
 SEEN_IMPACT=false; SEEN_PROM=false; SEEN_PENDING=false; FIRED=false
-for _ in $(seq 1 $((DETECT_TIMEOUT / 5))); do
+for i in $(seq 1 $((DETECT_TIMEOUT / 5))); do
+  # Progress every minute, so a game day that does not page can be read from the log
+  (( i % 12 == 0 )) && echo "  $(date -u +%H:%M:%S) users: $(user_view); checks: $(prom 'probe_success{job="channel-availability"}' \
+    '[.data.result[] | "\(.metric.channel)=\(.value[1])"] | join(" ")'); 5m error ratio: $(prom 'channel:probe_error_ratio:rate5m' \
+    '[.data.result[] | "\(.metric.channel)=\(.value[1] | tonumber | . * 100 | round)%"] | join(" ")')"
   if ! $SEEN_IMPACT && ! all_ok; then
     SEEN_IMPACT=true; mark impact "Users see errors: $(user_view)"
   fi
@@ -212,7 +219,7 @@ cat >"$REPORT" <<EOF
 # Game day report: $START_DATE
 
 Argo CD source: \`$SOURCE\`. Channels: ${CHANNELS[*]}.
-Fault: \`$FAULT_FILE\`, Service port renamed from \`http\` to \`web\` while the Ingress still refers to \`http\`.
+Fault: \`$FAULT_FILE\`, the Service's port name and targetPort renamed from \`http\` to \`web\`; the container port is still \`http\`.
 
 | Time (UTC) | Event |
 |---|---|
