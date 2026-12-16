@@ -1,5 +1,10 @@
 istiod:
   profile: ambient
   pilot:
+    # Kind has no metrics-server, so an HPA can never read CPU and Argo CD
+    # reports it (and the whole istiod app) as Degraded. One replica is plenty
+    # for the lab.
+    autoscaleEnabled: false
+    replicaCount: 1
     resources:
       requests: {cpu: 100m, memory: 256Mi}

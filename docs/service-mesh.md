@@ -23,6 +23,7 @@ mesh-outside (not in the mesh)
 
 - **ztunnel**, one per node, gives every pod in an ambient namespace a workload identity (SPIFFE, from its service account) and mutual TLS, with no change to the pods.
 - **The waypoint** is an Envoy proxy for one namespace. Only traffic that needs L7 features goes through it: HTTP routing, method-level policy, timeouts. It is a Gateway API `Gateway` with class `istio-waypoint`, created from Git like any other object.
+- **istiod** runs as one replica with its HorizontalPodAutoscaler turned off. Kind has no metrics-server, so the HPA could never read CPU, and Argo CD would report istiod as Degraded.
 
 | Object | Enforced by | Effect |
 |---|---|---|
