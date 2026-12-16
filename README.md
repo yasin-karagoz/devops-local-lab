@@ -159,7 +159,7 @@ devops-local-lab/
 - [x] **Ingress API vs Gateway API**: the same app exposed both ways, tested in CI, with a written comparison ([guide](docs/ingress-vs-gateway-api.md))
 - [ ] **GitOps handoff**: Terraform bootstraps only Argo CD; Argo CD manages the rest (app-of-apps, release channels)
 - [ ] **CI/CD and supply chain**: build, scan, sign (cosign) and admission policy (Kyverno)
-- [ ] **Service mesh**: Istio (mTLS, traffic shifting, observability)
+- [ ] **Service mesh**: Istio ambient mode (mTLS, authorization, in-mesh traffic shifting with Gateway API, observability, measured cost vs sidecars) ([plan](docs/istio-plan.md))
 - [ ] **Operators in Go**: self-service databases and resource right-sizing
 - [ ] **Observability**: dashboards as code, alerts with runbooks, a game day
 
