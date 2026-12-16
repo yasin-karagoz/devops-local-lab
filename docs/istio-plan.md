@@ -17,7 +17,7 @@ Non-goals: multi-cluster mesh, a mesh-wide external CA (cert-manager `istio-csr`
 
 ## Version
 
-- Istio **1.30.9** (latest patch at the time of writing). Charts come from the OCI registry `oci://gcr.io/istio-release/charts/{base,istiod,cni,ztunnel,gateway}`.
+- Istio **1.30.9** (latest patch at the time of writing). Charts come from the OCI registry `oci://ghcr.io/istio/release/charts/{base,istiod,cni,ztunnel,gateway}` (Istio retired `gcr.io/istio-release` and its Google Cloud Storage bucket on 2026-12-16), and images from `docker.io/istio`.
 - Before building: check that 1.30 supports Kubernetes 1.37 (the lab's node image). If not, use the newest Istio minor that does, or pin the Kind node image for this milestone.
 - The Gateway API CRDs are already installed by the lab ([`charts/gateway-api-crds`](../charts/gateway-api-crds/), v1.7.0). Istio must **not** install its own copy. Check that the Istio version supports v1.7.0.
 

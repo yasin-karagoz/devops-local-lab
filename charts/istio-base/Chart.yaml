@@ -6,4 +6,4 @@ version: 0.1.0
 dependencies:
   - name: base
     version: 1.30.9
-    repository: oci://gcr.io/istio-release/charts
+    repository: oci://ghcr.io/istio/release/charts

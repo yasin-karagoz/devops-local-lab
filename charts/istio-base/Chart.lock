@@ -1,6 +1,6 @@
 dependencies:
 - name: base
-  repository: oci://gcr.io/istio-release/charts
+  repository: oci://ghcr.io/istio/release/charts
   version: 1.30.9
-digest: sha256:bd7a4a9cb3174dbfc877e4cd05a2b47d5edbe4f03232cf61b76cb56a57ea3968
+digest: sha256:216b601be63997e488520125d94809103c47834b61ec2f9e6352709c6047ac84
 generated: "2026-12-16T12:24:34.680302595Z"

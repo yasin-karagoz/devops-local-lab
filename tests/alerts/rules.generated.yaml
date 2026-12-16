@@ -1,0 +1,103 @@
+{
+  "groups": [
+    {
+      "name": "channel-availability.rules",
+      "interval": "30s",
+      "rules": [
+        {
+          "record": "channel:probe_error_ratio:rate5m",
+          "expr": "1 - avg by (channel) (avg_over_time(probe_success{job=\"channel-availability\"}[5m]))"
+        },
+        {
+          "record": "channel:probe_error_ratio:rate30m",
+          "expr": "1 - avg by (channel) (avg_over_time(probe_success{job=\"channel-availability\"}[30m]))"
+        },
+        {
+          "record": "channel:probe_error_ratio:rate1h",
+          "expr": "1 - avg by (channel) (avg_over_time(probe_success{job=\"channel-availability\"}[1h]))"
+        },
+        {
+          "record": "channel:probe_error_ratio:rate6h",
+          "expr": "1 - avg by (channel) (avg_over_time(probe_success{job=\"channel-availability\"}[6h]))"
+        }
+      ]
+    },
+    {
+      "name": "channel-availability.alerts",
+      "rules": [
+        {
+          "alert": "ChannelAvailabilityFastBurn",
+          "expr": "channel:probe_error_ratio:rate5m > (14.4 * (1 - 0.99))\nand\nchannel:probe_error_ratio:rate1h > (14.4 * (1 - 0.99))\n",
+          "for": "2m",
+          "labels": {
+            "severity": "critical",
+            "slo": "channel-availability"
+          },
+          "annotations": {
+            "summary": "Channel {{ $labels.channel }} is failing synthetic checks fast",
+            "description": "{{ $value | humanizePercentage }} of checks to https://{{ $labels.channel }}.channels.localhost failed over the last 5 minutes. The objective is 99% of checks succeeding.",
+            "runbook_url": "https://github.com/yasin-karagoz/devops-local-lab/blob/main/docs/runbooks/ChannelAvailabilityFastBurn.md"
+          }
+        },
+        {
+          "alert": "ChannelAvailabilitySlowBurn",
+          "expr": "channel:probe_error_ratio:rate30m > (6 * (1 - 0.99))\nand\nchannel:probe_error_ratio:rate6h > (6 * (1 - 0.99))\n",
+          "for": "15m",
+          "labels": {
+            "severity": "warning",
+            "slo": "channel-availability"
+          },
+          "annotations": {
+            "summary": "Channel {{ $labels.channel }} is using its error budget faster than planned",
+            "description": "{{ $value | humanizePercentage }} of checks failed over the last 30 minutes.",
+            "runbook_url": "https://github.com/yasin-karagoz/devops-local-lab/blob/main/docs/runbooks/ChannelAvailabilitySlowBurn.md"
+          }
+        },
+        {
+          "alert": "ChannelProbesMissing",
+          "expr": "absent(probe_success{job=\"channel-availability\"})",
+          "for": "10m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "No synthetic check results for the release channels",
+            "description": "Prometheus has no probe_success series for job channel-availability. The availability alerts cannot fire.",
+            "runbook_url": "https://github.com/yasin-karagoz/devops-local-lab/blob/main/docs/runbooks/ChannelProbesMissing.md"
+          }
+        }
+      ]
+    },
+    {
+      "name": "argocd.alerts",
+      "rules": [
+        {
+          "alert": "ArgoCDAppUnhealthy",
+          "expr": "argocd_app_info{health_status!=\"Healthy\"} == 1",
+          "for": "15m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "Argo CD app {{ $labels.name }} is {{ $labels.health_status }}",
+            "description": "The app has not been Healthy for 15 minutes.",
+            "runbook_url": "https://github.com/yasin-karagoz/devops-local-lab/blob/main/docs/runbooks/ArgoCDAppUnhealthy.md"
+          }
+        },
+        {
+          "alert": "ArgoCDAppOutOfSync",
+          "expr": "argocd_app_info{sync_status!=\"Synced\"} == 1",
+          "for": "15m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "Argo CD app {{ $labels.name }} is {{ $labels.sync_status }}",
+            "description": "The cluster has not matched Git for 15 minutes. Automated sync is failing or was turned off.",
+            "runbook_url": "https://github.com/yasin-karagoz/devops-local-lab/blob/main/docs/runbooks/ArgoCDAppOutOfSync.md"
+          }
+        }
+      ]
+    }
+  ]
+}
