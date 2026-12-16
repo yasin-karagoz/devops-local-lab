@@ -64,6 +64,7 @@ urls: ## Print UI URLs and how to log in
 	@echo "Grafana    https://grafana.localhost     admin / admin"
 	@echo "Prometheus https://prometheus.localhost"
 	@echo "Kubeconfig export KUBECONFIG=$(KUBECONFIG_PATH)"
+	@if [ "$$($(TF) -chdir=platform output -raw ingress_mode 2>/dev/null)" = "both" ]; then echo "Traefik    same hosts on port 8443 (side by side with ingress-nginx)"; fi
 
 .PHONY: argocd-password
 argocd-password: ## Print the initial Argo CD admin password
@@ -75,6 +76,18 @@ ca: ## Save the lab root CA to local-ca.crt and show how to trust it
 	@echo "Saved local-ca.crt. To trust it on macOS:"
 	@echo "  sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain local-ca.crt"
 
+.PHONY: ingress
+ingress: ## Switch ingress controller: make ingress MODE=nginx|both|traefik
+	@case "$(MODE)" in nginx|both|traefik) ;; *) echo "Usage: make ingress MODE=nginx|both|traefik"; exit 1 ;; esac
+	@echo 'ingress_mode = "$(MODE)"' > platform/ingress-mode.auto.tfvars
+	$(TF) -chdir=platform init -input=false >/dev/null
+	$(TF) -chdir=platform $(APPLY)
+	@echo "Ingress mode is now $(MODE). Run 'make test' to verify."
+
+.PHONY: ingress-inventory
+ingress-inventory: ## List Ingresses and flag annotations Traefik does not support
+	@KUBECONFIG=$(KUBECONFIG_PATH) scripts/ingress-inventory.sh
+
 .PHONY: lint
 lint: ## Check formatting, validate Terraform and lint the charts
 	$(TF) fmt -recursive -check -diff
@@ -84,3 +97,4 @@ lint: ## Check formatting, validate Terraform and lint the charts
 		helm dependency update $$chart >/dev/null && helm lint $$chart || exit 1; \
 	done
 	bash -n scripts/smoke-test.sh
+	bash -n scripts/ingress-inventory.sh

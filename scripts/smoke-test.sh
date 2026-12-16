@@ -88,11 +88,36 @@ wait_workloads() {
   pass "All workloads ready in $ns"
 }
 
-MONITORING=false
-kubectl get namespace monitoring >/dev/null 2>&1 && MONITORING=true
+ns_exists() { kubectl get namespace "$1" >/dev/null 2>&1; }
 
-for ns in ingress-nginx cert-manager argocd; do wait_workloads "$ns"; done
+MONITORING=false
+ns_exists monitoring && MONITORING=true
+
+# Which ingress controller(s) should be serving (see docs/ingress-migration.md)
+INGRESS_MODE="$(terraform -chdir="$ROOT_DIR/platform" output -raw ingress_mode 2>/dev/null || echo nginx)"
+info "Ingress mode: $INGRESS_MODE"
+
+case "$INGRESS_MODE" in
+  nginx)   CONTROLLER_NAMESPACES=(ingress-nginx) ;;
+  both)    CONTROLLER_NAMESPACES=(ingress-nginx traefik) ;;
+  traefik) CONTROLLER_NAMESPACES=(traefik) ;;
+  *)       fail "Unknown ingress mode: $INGRESS_MODE" ;;
+esac
+
+for ns in "${CONTROLLER_NAMESPACES[@]}" cert-manager argocd; do
+  ns_exists "$ns" || fail "Namespace $ns is missing"
+  wait_workloads "$ns"
+done
 $MONITORING && wait_workloads monitoring
+
+# After cutover, ingress-nginx must really be gone, but its IngressClass must stay
+if [[ "$INGRESS_MODE" == "traefik" ]]; then
+  [[ -z "$(kubectl -n ingress-nginx get pods -o name 2>/dev/null)" ]] \
+    || fail "ingress-nginx pods still running after cutover"
+  pass "ingress-nginx removed"
+fi
+kubectl get ingressclass nginx >/dev/null || fail "IngressClass nginx is missing"
+pass "IngressClass nginx present (owned by the ingress-classes release)"
 
 kubectl wait --for=condition=Ready clusterissuer/local-ca --timeout=60s >/dev/null \
   || fail "ClusterIssuer local-ca is not Ready"
@@ -112,21 +137,35 @@ trap 'rm -f "$CA_FILE"' EXIT
 kubectl -n cert-manager get secret local-ca-root -o jsonpath='{.data.ca\.crt}' | base64 -d >"$CA_FILE"
 
 check_https() {
-  local host="$1" path="$2"
-  local code
+  local host="$1" path="$2" port="${3:-443}" label="${4:-}"
+  local url code
+  if [[ "$port" == "443" ]]; then url="https://$host$path"; else url="https://$host:$port$path"; fi
   for _ in $(seq 1 30); do
     code="$(curl -s -o /dev/null -w '%{http_code}' --cacert "$CA_FILE" \
-      --resolve "$host:443:127.0.0.1" "https://$host$path" || true)"
-    [[ "$code" == "200" ]] && { pass "https://$host$path → 200 (trusted TLS)"; return; }
+      --resolve "$host:$port:127.0.0.1" "$url" || true)"
+    [[ "$code" == "200" ]] && { pass "$url → 200 (trusted TLS)${label:+ via $label}"; return; }
     sleep 5
   done
-  fail "https://$host$path returned $code"
+  fail "$url returned $code${label:+ via $label}"
 }
 
-check_https argocd.localhost /healthz
-if $MONITORING; then
-  check_https grafana.localhost /api/health
-  check_https prometheus.localhost /-/ready
-fi
+check_all_hosts() {
+  local port="$1" label="$2"
+  check_https argocd.localhost /healthz "$port" "$label"
+  if $MONITORING; then
+    check_https grafana.localhost /api/health "$port" "$label"
+    check_https prometheus.localhost /-/ready "$port" "$label"
+  fi
+}
+
+case "$INGRESS_MODE" in
+  nginx)   check_all_hosts 443 ingress-nginx ;;
+  both)
+    check_all_hosts 443 ingress-nginx
+    # Same Ingress objects, served by Traefik on the migration lane
+    check_all_hosts "$(terraform -chdir="$ROOT_DIR/platform" output -raw traefik_https_port)" traefik
+    ;;
+  traefik) check_all_hosts 443 traefik ;;
+esac
 
 echo -e "\n${GREEN}All checks passed.${NC}"
