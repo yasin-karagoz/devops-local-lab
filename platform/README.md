@@ -1,73 +1,45 @@
-# Project 02 — Platform Stack
+# platform/ — Platform stack
 
-Installs the full platform stack onto the Kind cluster created in project 01.
+Terraform that installs the wrapper charts from [`../charts`](../charts/) onto the cluster from [`../cluster`](../cluster/), in dependency order.
+
+```bash
+make platform      # from the repo root
+```
 
 ## What it installs
 
-| Release | Namespace | Purpose |
-|---|---|---|
-| nginx-ingress | ingress-nginx | HTTP/HTTPS ingress controller (DaemonSet + hostPort) |
-| cert-manager | cert-manager | TLS certificate management |
-| selfsigned-issuer | cluster-wide | Self-signed CA for local TLS |
-| argocd | argocd | GitOps controller |
-| kube-prometheus-stack | monitoring | Prometheus + Grafana + Alertmanager |
+| Order | Release | Namespace | Purpose |
+|---|---|---|---|
+| 1 | `nginx-ingress` | `ingress-nginx` | Ingress controller (DaemonSet + hostPort on the control-plane) |
+| 1 | `cert-manager` | `cert-manager` | Certificate management (CRDs included) |
+| 2 | `cluster-issuers` | `cert-manager` | Local root CA + `local-ca` ClusterIssuer |
+| 3 | `argocd` | `argocd` | GitOps controller, UI at https://argocd.localhost |
+| 3 | `kube-prometheus-stack` | `monitoring` | Prometheus, Grafana, Alertmanager (skipped with `LITE=1`) |
 
-## Prerequisites
+Releases in the same step install in parallel.
 
-- Project 01 applied and cluster running
-- `kubectl` available in PATH
-- helm-charts repo cloned locally
+## How it finds things
 
-## Quick start
-
-```bash
-cd projects/02-platform-stack
-
-# If your helm-charts repo is not at ~/personal/helm-charts/charts, override it:
-# export TF_VAR_helm_charts_path="/your/path/helm-charts/charts"
-
-terraform init
-terraform apply
-```
-
-## Access the UIs
-
-Add these to `/etc/hosts` (one-time):
-
-```
-127.0.0.1 argocd.localhost
-127.0.0.1 grafana.localhost
-127.0.0.1 prometheus.localhost
-```
-
-Then open in browser:
-
-| Service | URL | Credentials |
-|---|---|---|
-| ArgoCD | https://argocd.localhost | admin / see below |
-| Grafana | https://grafana.localhost | admin / admin |
-| Prometheus | https://prometheus.localhost | — |
-
-Get the ArgoCD initial password:
-
-```bash
-kubectl --kubeconfig=../01-local-k8s-cluster/local-k8s-config \
-  get secret argocd-initial-admin-secret \
-  -n argocd \
-  -o jsonpath='{.data.password}' | base64 -d
-```
+- **Kubeconfig:** read from `../cluster/terraform.tfstate` (the cluster stage's output), so the repo can live anywhere. Override with `-var kubeconfig_path=...`.
+- **Charts:** `../charts/<name>`. Terraform downloads the upstream dependencies itself (`dependency_update = true`); no manual `helm dependency update` is needed.
 
 ## Variables
 
 | Name | Default | Description |
 |---|---|---|
-| `kubeconfig_path` | `../01-local-k8s-cluster/local-k8s-config` | Path to kubeconfig from project 01 |
-| `helm_charts_path` | `~/personal/helm-charts/charts` | Path to helm-charts wrapper charts |
+| `kubeconfig_path` | `null` | Kubeconfig to use; `null` reads it from the cluster state |
+| `install_monitoring` | `true` | Install kube-prometheus-stack (`false` in the lite profile) |
+
+## Outputs
+
+| Name | Description |
+|---|---|
+| `argocd_url`, `grafana_url`, `prometheus_url` | UI URLs |
+| `argocd_initial_password_cmd` | Prints the Argo CD admin password |
+| `ca_certificate_cmd` | Saves the root CA certificate to `local-ca.crt` |
 
 ## Teardown
 
 ```bash
-terraform destroy
+terraform -chdir=platform destroy    # platform only, the cluster stays
 ```
-
-This removes all Helm releases and namespaces. The Kind cluster (project 01) is unaffected.

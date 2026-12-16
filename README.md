@@ -1,1 +1,162 @@
-# devops-local-lab
+# DevOps Local Lab
+
+> A production-style platform engineering lab that runs entirely on your laptop. No cloud account, no bill.
+
+One command gives you a multi-node Kubernetes cluster with a local image registry, ingress, TLS from a local certificate authority, GitOps with Argo CD, and Prometheus/Grafana monitoring. It is built with the same tools and patterns platform teams use in production, so it works both as a hands-on learning lab and as a sandbox for trying platform changes safely.
+
+```bash
+make up      # create the cluster and install the platform (~10 min)
+make test    # smoke-test everything end to end
+make down    # tear it all down
+```
+
+---
+
+## What you get
+
+```
+                         your browser
+                              │  https://*.localhost  (ports 80/443)
+┌─────────────────────────────▼──────────────────────────────────────┐
+│ Kind cluster  (1 control-plane + 2 workers, Kubernetes v1.37)      │
+│                                                                    │
+│  ingress-nginx ──► Argo CD      https://argocd.localhost           │
+│        │       ──► Grafana      https://grafana.localhost          │
+│        │       ──► Prometheus   https://prometheus.localhost       │
+│        │                                                           │
+│  cert-manager ── local-ca ClusterIssuer ── TLS for every ingress   │
+└────────────────────────────────────────────────────────────────────┘
+          ▲
+          │ image pulls
+  localhost:5001  local registry  ◄── docker push from your machine
+```
+
+| Layer | Tool | Where |
+|---|---|---|
+| Cluster | Kind + Terraform (`tehcyx/kind`) | [`cluster/`](cluster/) |
+| Image registry | `registry:3` container on the Kind network | [`cluster/registry.tf`](cluster/registry.tf) |
+| Platform install | Terraform Helm provider | [`platform/`](platform/) |
+| Ingress | ingress-nginx (migration to a maintained controller is planned) | [`charts/nginx-ingress`](charts/nginx-ingress/) |
+| TLS | cert-manager + a local root CA | [`charts/cert-manager`](charts/cert-manager/), [`charts/cluster-issuers`](charts/cluster-issuers/) |
+| GitOps | Argo CD | [`charts/argocd`](charts/argocd/) |
+| Monitoring | kube-prometheus-stack | [`charts/kube-prometheus-stack`](charts/kube-prometheus-stack/) |
+| Tests | Smoke tests + CI that builds the whole lab on every PR | [`scripts/smoke-test.sh`](scripts/smoke-test.sh), [`.github/workflows/`](.github/workflows/) |
+
+---
+
+## Prerequisites
+
+| Tool | Version | Install (macOS) |
+|---|---|---|
+| Docker Desktop, Colima or OrbStack | recent | [docs.docker.com](https://docs.docker.com/desktop/) |
+| Terraform | 1.9+ (tested with 1.17) | `brew install terraform` |
+| kubectl | 1.36+ | `brew install kubectl` |
+| Helm | 3.x | `brew install helm` |
+
+Exact tested versions are pinned in [`.tool-versions`](.tool-versions) (works with `mise` or `asdf`). You do not need the `kind` CLI: the Terraform provider includes it.
+
+**Resources:** give Docker at least **8 GB RAM / 4 CPUs** for the full lab. On smaller machines use the lite profile:
+
+```bash
+make up LITE=1    # single node, no monitoring stack
+```
+
+---
+
+## Quick start
+
+```bash
+git clone https://github.com/yasin-karagoz/devops-local-lab.git
+cd devops-local-lab
+
+make up
+make test
+```
+
+Then open the UIs:
+
+| Service | URL | Login |
+|---|---|---|
+| Argo CD | https://argocd.localhost | `admin` / `make argocd-password` |
+| Grafana | https://grafana.localhost | `admin` / `admin` |
+| Prometheus | https://prometheus.localhost | — |
+
+Most browsers resolve `*.localhost` to `127.0.0.1` automatically. If yours does not, add this line to `/etc/hosts`:
+
+```
+127.0.0.1 argocd.localhost grafana.localhost prometheus.localhost
+```
+
+### Remove the browser certificate warning (optional)
+
+Every certificate in the lab is signed by one local root CA. Trust it once:
+
+```bash
+make ca
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain local-ca.crt
+```
+
+The CA is recreated with the cluster, so repeat this after `make reset`.
+
+### Use the local registry
+
+```bash
+docker build -t localhost:5001/my-app:1.0 .
+docker push localhost:5001/my-app:1.0
+kubectl run my-app --image=localhost:5001/my-app:1.0
+```
+
+---
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `make up` | Create the cluster and install the platform |
+| `make test` | Run the smoke tests (nodes, registry pulls, workloads, certificates, HTTPS) |
+| `make status` | Show nodes, Helm releases and URLs |
+| `make down` | Destroy the platform, then the cluster |
+| `make reset` | `down` + `up` + `test`: proves the lab rebuilds from scratch |
+| `make lint` | Terraform fmt/validate and Helm lint (what CI runs first) |
+| `make ca` | Export the local root CA certificate |
+| `make argocd-password` | Print the initial Argo CD admin password |
+
+---
+
+## Repository layout
+
+```
+devops-local-lab/
+├── cluster/            Terraform: Kind cluster + local registry
+├── platform/           Terraform: installs the charts below, in order
+├── charts/             Wrapper Helm charts (upstream chart + local values)
+│   ├── nginx-ingress/
+│   ├── cert-manager/
+│   ├── cluster-issuers/  local root CA + `local-ca` ClusterIssuer
+│   ├── argocd/
+│   └── kube-prometheus-stack/
+├── scripts/            Smoke tests
+├── docs/               Design decisions and chart notes
+└── Makefile
+```
+
+---
+
+## Roadmap
+
+- [x] **Foundation**: reproducible cluster + platform, local CA, smoke tests, CI on every PR
+- [ ] **Ingress migration**: move from the retired ingress-nginx to Traefik with a documented, zero-downtime cutover
+- [ ] **Ingress API vs Gateway API**: the same app exposed both ways, with a written comparison
+- [ ] **GitOps handoff**: Terraform bootstraps only Argo CD; Argo CD manages the rest (app-of-apps, release channels)
+- [ ] **CI/CD and supply chain**: build, scan, sign (cosign) and admission policy (Kyverno)
+- [ ] **Service mesh**: Istio (mTLS, traffic shifting, observability)
+- [ ] **Operators in Go**: self-service databases and resource right-sizing
+- [ ] **Observability**: dashboards as code, alerts with runbooks, a game day
+
+See [docs/design-decisions.md](docs/design-decisions.md) for why the lab is built the way it is.
+
+---
+
+## Related
+
+- [terraform-infrastructure-examples](https://github.com/yasin-karagoz/terraform-infrastructure-examples): standalone Terraform examples (Docker Desktop Kubernetes, private GKE, local PostgreSQL)

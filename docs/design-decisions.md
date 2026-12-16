@@ -1,0 +1,97 @@
+# Design decisions
+
+Short records of the main choices in the lab: what was decided, what else was considered, and the trade-offs.
+
+---
+
+## 1. Kind for the cluster
+
+**Decision:** Run Kubernetes with [Kind](https://kind.sigs.k8s.io/) (Kubernetes in Docker), managed by Terraform.
+
+**Alternatives:** Docker Desktop's built-in Kubernetes, minikube, k3d/k3s.
+
+**Why:** Kind runs upstream Kubernetes with real multi-node topology, starts in about a minute and is what Kubernetes itself uses for CI. Docker Desktop's cluster is single-node and not scriptable; k3s is lighter but is a different distribution.
+
+**Trade-off:** No real LoadBalancer. The control-plane node maps ports 80/443 to the host and the ingress controller binds them with `hostPort`.
+
+---
+
+## 2. Node image pinned by digest
+
+**Decision:** `cluster/variables.tf` pins `kindest/node` by tag **and** digest, matching the Kind release the Terraform provider bundles (provider 0.13 → kind 0.33 → Kubernetes v1.37).
+
+**Why:** Kind node images are built for a specific Kind release. Pinning by digest is what Kind recommends and stops a re-pushed tag from changing the cluster under you.
+
+**Upgrading:** bump the provider, read its kind version, and take the matching image from that Kind release's notes.
+
+---
+
+## 3. Local registry wired with `hosts.toml`
+
+**Decision:** A `registry:3` container joins the `kind` Docker network, and each node gets `/etc/containerd/certs.d/localhost:5001/hosts.toml` pointing at it.
+
+**Why:** Current node images run containerd 2.x, where per-registry `hosts.toml` files are the supported way to configure mirrors. The older inline `registry.mirrors` config in `containerdConfigPatches` no longer applies.
+
+**Test:** the smoke test pushes an image from the host and starts a pod from it, which proves the whole path.
+
+---
+
+## 4. Wrapper Helm charts
+
+**Decision:** Each platform component is a tiny chart (`Chart.yaml` + `values.yaml`) that depends on the official upstream chart.
+
+**Alternatives:** Install upstream charts directly with values files; vendor (copy) upstream charts.
+
+**Why:** Overrides live next to a pinned upstream version, upstream fixes arrive by bumping one line, and the same chart can be installed by Terraform today and by Argo CD later. `Chart.lock` is committed; downloaded `.tgz` archives are not, and Terraform runs the dependency update itself (`dependency_update = true`).
+
+---
+
+## 5. Charts referenced by path inside the repo
+
+**Decision:** `platform/` installs charts from `../charts`, and reads the kubeconfig path from the cluster stage's Terraform state.
+
+**Previously:** charts lived in a separate repo and were found at a hard-coded `~/personal/helm-charts` path, so the lab only worked with one folder layout.
+
+**Next step:** publish the charts as OCI artifacts (local registry and GHCR) so Argo CD can consume versioned charts.
+
+---
+
+## 6. A local certificate authority instead of plain self-signed certificates
+
+**Decision:** cert-manager creates a self-signed **root CA**, and a `local-ca` ClusterIssuer signs every ingress certificate with it ([`charts/cluster-issuers`](../charts/cluster-issuers/)).
+
+**Alternatives:** A `selfSigned` issuer per certificate (every site is a separate untrusted cert); mkcert on the host.
+
+**Why:** One CA to trust (`make ca`) removes browser warnings for every `*.localhost` service, and the smoke test can verify HTTPS properly with `--cacert`. It also mirrors how internal PKI works in companies. The issuers are a Helm release, so `terraform destroy` removes them; the previous `null_resource` + `kubectl apply` left them behind and hid drift.
+
+---
+
+## 7. Terraform installs the platform (for now)
+
+**Decision:** Terraform installs every chart in dependency order.
+
+**Known limitation:** once Argo CD manages the same releases, two tools would own one thing and fight over it. The GitOps milestone moves to "Terraform bootstraps the cluster and Argo CD; Argo CD owns everything else".
+
+---
+
+## 8. Provider and tool versions are locked
+
+**Decision:** `.terraform.lock.hcl` is committed (with checksums for macOS and Linux, Intel and ARM), chart versions are pinned in `Chart.lock`, and tested CLI versions are in `.tool-versions`.
+
+**Why:** A lab is only useful if it builds the same way for everyone, months later.
+
+---
+
+## 9. ingress-nginx is kept for now
+
+**Decision:** Keep ingress-nginx 4.15.1 in the foundation and migrate as a separate, documented step.
+
+**Why:** The ingress-nginx project has been retired upstream (no releases since March 2026), so it will not receive security fixes. Migrating is a realistic platform task with its own risks (annotation differences, cutover, rollback), so it gets its own milestone instead of being hidden inside a version upgrade.
+
+---
+
+## 10. Lite profile
+
+**Decision:** `make up LITE=1` creates a single node and skips the monitoring stack.
+
+**Why:** The full lab needs about 8 GB of RAM for Docker; the lite profile keeps it usable on smaller laptops.

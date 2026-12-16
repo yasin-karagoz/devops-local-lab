@@ -1,0 +1,79 @@
+# charts/ — Wrapper Helm charts
+
+Each folder wraps one official upstream chart and holds only the settings the lab changes.
+
+| Chart | Upstream | Version | Purpose |
+|---|---|---|---|
+| `nginx-ingress` | [ingress-nginx](https://kubernetes.github.io/ingress-nginx) | 4.15.1 | HTTP/HTTPS ingress controller (retired upstream; migration planned) |
+| `cert-manager` | [cert-manager](https://charts.jetstack.io) | v1.21.3 | Certificate management |
+| `cluster-issuers` | — (local templates) | 1.0.0 | Root CA + `local-ca` ClusterIssuer |
+| `argocd` | [argo-cd](https://argoproj.github.io/argo-helm) | 10.20.12 | GitOps controller |
+| `kube-prometheus-stack` | [kube-prometheus-stack](https://prometheus-community.github.io/helm-charts) | 96.3.0 | Prometheus, Grafana, Alertmanager |
+
+## How a wrapper chart works
+
+```
+charts/cert-manager/
+├── Chart.yaml    declares the upstream chart as a pinned dependency
+├── Chart.lock    exact resolved version (committed)
+└── values.yaml   overrides, nested under the dependency's name
+```
+
+```yaml
+# Chart.yaml
+dependencies:
+  - name: cert-manager
+    version: "v1.21.3"
+    repository: https://charts.jetstack.io
+```
+
+```yaml
+# values.yaml — keys go under the dependency name
+cert-manager:
+  crds:
+    enabled: true
+```
+
+Why this pattern: you maintain only your overrides, upstream fixes arrive by bumping one version, and the chart installs the same way from Terraform, plain Helm or Argo CD.
+
+## What each chart changes
+
+**nginx-ingress**
+- `kind: DaemonSet` + `nodeSelector: ingress-ready: "true"` + control-plane toleration: runs on the node whose ports 80/443 are mapped to your machine
+- `hostPort` 80/443: binds those ports directly, no LoadBalancer needed
+- `admissionWebhooks.enabled: false`: not needed locally, one less moving part
+
+**cert-manager**
+- `crds.enabled: true`: installs the CRDs with the chart
+- `replicaCount: 1`
+
+**cluster-issuers** (local chart)
+- `selfsigned-bootstrap` ClusterIssuer → `local-ca` root Certificate (ECDSA, 10 years) → `local-ca` ClusterIssuer
+- Every ingress uses `cert-manager.io/cluster-issuer: local-ca`
+
+**argocd**
+- `server.insecure: true`: TLS ends at the ingress controller
+- Ingress at `argocd.localhost` with a `local-ca` certificate
+- Single replicas, Dex (SSO) disabled, anonymous access off, default policy read-only
+
+**kube-prometheus-stack**
+- Grafana at `grafana.localhost`, Prometheus at `prometheus.localhost`, both with `local-ca` certificates
+- `serviceMonitorSelectorNilUsesHelmValues: false` (and the PodMonitor equivalent): Prometheus picks up monitors from every namespace, not only this release's
+- `retention: 7d`, single replica
+- Grafana `admin/admin`: local only, to be replaced with a sealed secret
+
+## Working with the charts directly
+
+```bash
+helm dependency update charts/argocd
+helm template argocd charts/argocd -n argocd | less
+helm upgrade --install argocd charts/argocd -n argocd --create-namespace
+```
+
+## Upgrading an upstream chart
+
+1. Change `version` under `dependencies` in `Chart.yaml`.
+2. `helm dependency update charts/<name>` (updates `Chart.lock`).
+3. Read the upstream release notes for renamed values; `helm template` and diff the output.
+4. `make lint`, then `make reset` (or let CI run the full lab).
+5. Commit `Chart.yaml` and `Chart.lock`, not the downloaded `.tgz`.
