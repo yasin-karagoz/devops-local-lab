@@ -1,0 +1,55 @@
+# Traefik local lab values
+# Prefix all keys with "traefik." because it's a dependency.
+#
+# Host ports are set by Terraform (platform/main.tf) from var.ingress_mode:
+#   both    → 8080/8443  (side by side with ingress-nginx, which keeps 80/443)
+#   traefik → 80/443     (after cutover)
+
+traefik:
+  deployment:
+    # Same placement as ingress-nginx: on the control-plane node, whose ports are mapped to your machine
+    kind: DaemonSet
+
+  nodeSelector:
+    ingress-ready: "true"
+    kubernetes.io/os: linux
+
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Equal
+      effect: NoSchedule
+
+  # Traffic arrives through hostPort, so no LoadBalancer is needed
+  service:
+    spec:
+      type: ClusterIP
+
+  ports:
+    web:
+      hostPort: 8080
+    websecure:
+      hostPort: 8443
+
+  providers:
+    # Serve existing `ingressClassName: nginx` Ingresses as they are, translating
+    # their nginx.ingress.kubernetes.io/* annotations. This is what makes a
+    # migration possible without rewriting every Ingress first.
+    kubernetesIngressNGINX:
+      enabled: true
+      ingressClass: nginx
+      controllerClass: k8s.io/ingress-nginx
+
+    # Native Traefik providers, for Ingresses that move to `ingressClassName: traefik`
+    kubernetesIngress:
+      enabled: true
+    kubernetesCRD:
+      enabled: true
+
+  # Traefik's own IngressClass. Not the default: nothing should silently switch classes.
+  ingressClass:
+    enabled: true
+    isDefaultClass: false
+    name: traefik
+
+  accessLog:
+    enabled: true
