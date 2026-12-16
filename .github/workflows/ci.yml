@@ -165,6 +165,12 @@ jobs:
         with:
           version: ${{ env.KUBECTL_VERSION }}
 
+      # ztunnel and istio-cni watch certificate files with inotify. With three
+      # Kind nodes on one host, the runner's default limit (128 instances per
+      # user) runs out and ztunnel crash-loops with "Too many open files".
+      - name: Raise inotify limits for Kind + Istio
+        run: sudo sysctl -w fs.inotify.max_user_instances=1024 fs.inotify.max_user_watches=524288
+
       - name: make up (with Istio)
         run: make up
 

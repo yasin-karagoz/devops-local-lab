@@ -49,6 +49,16 @@ The `HTTPRoute` is the same API the lab uses at the edge ([Ingress vs Gateway AP
 
 ## Try it
 
+On Linux, raise the inotify limits first. Kind runs every node on the same
+host, and ztunnel and istio-cni watch certificate files; with the common
+default of 128 inotify instances, ztunnel crash-loops with "Too many open
+files". CI does the same before `make up`.
+
+```bash
+sudo sysctl -w fs.inotify.max_user_instances=1024 fs.inotify.max_user_watches=524288
+make up TF_VAR_install_mesh=true
+```
+
 ```bash
 kubectl -n mesh-demo exec deploy/client -- curl -s http://backend/ | grep Name
 kubectl -n mesh-demo exec deploy/client -- curl -s -X POST http://backend/        # RBAC: access denied
