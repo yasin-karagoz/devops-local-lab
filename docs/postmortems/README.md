@@ -5,6 +5,7 @@ and the process allowed to happen, not who made the mistake.
 
 | Date | Title | Type |
 |---|---|---|
+| 2026-12-16 | [Service port rename breaks every release channel](2026-12-16-service-port-rename.md) | Game day |
 
 ## Template
 

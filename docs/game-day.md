@@ -61,8 +61,16 @@ make test
 make gameday
 ```
 
-Expect 15–25 minutes: the page waits until both burn-rate windows agree
-([observability.md](observability.md)), and resolves once the 5-minute window is clean.
+On a fresh lab it takes about 10 minutes. The page needs both burn-rate windows
+over the threshold ([observability.md](observability.md)), and a fresh lab has
+only a few minutes of check history, so the 1-hour window crosses quickly. On a
+lab with a full hour of good history, a total outage needs about 9 minutes of
+failures before the 1-hour window passes 14.4%, plus 2 minutes pending: expect
+about 20 minutes in total. The page resolves about 5 minutes after recovery,
+once the 5-minute window is clean.
+
+If the fault causes no user-visible errors within 5 minutes, the script stops
+and says so: a game day that breaks nothing tests nothing.
 
 ## What it teaches
 

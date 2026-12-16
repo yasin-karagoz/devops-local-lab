@@ -18,7 +18,7 @@ and `probe_http_status_code{job="channel-availability"}` (how they fail).
 
 | Status | Usually means |
 |---|---|
-| 503 | The Ingress has no usable backend: Service missing, no ready endpoints, or a port name that does not match |
+| 503 | The Ingress has no usable backend: Service missing, or no endpoints (pods not ready, or a Service `targetPort` that no container port matches) |
 | 404 | No Ingress rule for the host (Ingress deleted or wrong host/class) |
 | 200, check still failing | Body does not name the channel: traffic is reaching the wrong app |
 | 0 (no status) | Ingress controller down, or TLS failing |
@@ -52,7 +52,7 @@ kubectl -n channel-lab describe ingress whoami                 # backend Service
 kubectl -n ingress-nginx logs ds/nginx-ingress-ingress-nginx-controller --tail=50
 ```
 
-Look for: Service ports that do not match the Ingress backend, no ready endpoints,
+Look for: a Service `targetPort` that names no container port (the EndpointSlice then has no ports), no ready endpoints,
 ingress controller errors, an expired certificate.
 
 ## 4. After

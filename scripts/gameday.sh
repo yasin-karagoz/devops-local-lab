@@ -180,6 +180,10 @@ for i in $(seq 1 $((DETECT_TIMEOUT / 5))); do
   if ! $SEEN_IMPACT && ! all_ok; then
     SEEN_IMPACT=true; mark impact "Users see errors: $(user_view)"
   fi
+  # A fault that breaks nothing tests nothing (the first version of this game day did that)
+  if ! $SEEN_IMPACT && (( i * 5 >= 300 )); then
+    fail "The fault caused no user-visible errors in 5 minutes, so there is nothing to detect. Check the scenario (docs/game-day.md)."
+  fi
   if ! $SEEN_PROM && [[ "$(prom 'min(probe_success{job="channel-availability"})' '.data.result[0].value[1] // ""')" == 0 ]]; then
     SEEN_PROM=true; mark prom "Prometheus records failed synthetic checks"
   fi
