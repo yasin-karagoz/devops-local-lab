@@ -125,3 +125,15 @@ Short records of the main choices in the lab: what was decided, what else was co
 **Why:** this matches how platform teams usually split ownership: infrastructure code builds the cluster and installs the GitOps controller, and Git is the source of truth for the workloads on top. Terraform passes cluster facts down as values on the root app, so the two layers stay in step without Terraform managing app releases.
 
 **Trade-off:** Argo CD reads from GitHub, not your working copy, so local changes under `gitops/` take effect only after a push (or with `gitops_repo_url` pointing at a fork). CI points it at the exact commit under test.
+
+---
+
+## 13. Kyverno with keyless signatures for admission
+
+**Decision:** Kyverno enforces image signatures (Sigstore keyless) and workload rules in namespaces that opt in, using the CEL-based `policies.kyverno.io/v1` types.
+
+**Alternatives:** native `ValidatingAdmissionPolicy` (fine for the workload rules, but it cannot verify signatures); Sigstore policy-controller (signatures only); OPA Gatekeeper (Rego, and signatures need an external provider); key-based cosign signing (a private key to store and rotate).
+
+**Why:** one tool covers both signatures and configuration rules, the rules are CEL like the Kubernetes API itself, and keyless signing ties trust to the publisher's identity instead of a key. Digest pinning means the image that runs is the image that was verified.
+
+**Trade-off:** verification needs network access to Sigstore's public services; the policy webhook adds latency to the first admission of each image (results are cached).

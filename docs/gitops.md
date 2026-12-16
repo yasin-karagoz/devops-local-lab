@@ -8,7 +8,7 @@ The lab is split into two layers with different owners.
  Kind cluster, local registry                monitoring        charts/kube-prometheus-stack
  IngressClasses, ingress-nginx / Traefik     demo-app          charts/demo-app
  Gateway API CRDs                            release-channels  ApplicationSet → channel-lab / -dev / -prod
- cert-manager + local CA
+ cert-manager + local CA                     kyverno, policies charts/kyverno, charts/policies
  Argo CD
  root Application "platform" ───────────────► gitops/apps  (app of apps)
 ```

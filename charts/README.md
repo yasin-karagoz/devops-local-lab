@@ -73,6 +73,13 @@ Why this pattern: you maintain only your overrides, upstream fixes arrive by bum
 **channel-app** (local chart)
 - `traefik/whoami` at the version a release channel pins, with an Ingress at `<channel>.channels.localhost`. Deployed once per file in [`gitops/channels`](../gitops/channels/)
 
+**kyverno**
+- Kyverno v1.20 with one replica per controller; the cleanup controller is off
+
+**policies** (local chart)
+- `verify-image-signatures` (ImageValidatingPolicy, keyless Sigstore), `disallow-latest-tag`, `require-resources`, `require-non-root` (ValidatingPolicy, CEL)
+- Enforced in namespaces labelled `lab.devops/policy: enforced`; creates `secure-apps`. See [docs/supply-chain.md](../docs/supply-chain.md)
+
 **cert-manager**
 - `crds.enabled: true`: installs the CRDs with the chart
 - `replicaCount: 1`
