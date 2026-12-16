@@ -1,0 +1,5 @@
+apiVersion: v2
+name: ingress-classes
+description: IngressClass objects for the lab, owned separately from any ingress controller so controllers can be swapped without touching Ingresses
+type: application
+version: 1.0.0

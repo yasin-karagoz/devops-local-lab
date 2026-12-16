@@ -3,6 +3,14 @@
 
 ingress-nginx:
   controller:
+    # The `nginx` IngressClass is owned by the ingress-classes chart, not by this
+    # controller, so the controller can be removed without deleting the class.
+    ingressClassResource:
+      enabled: false
+      name: nginx
+      controllerValue: k8s.io/ingress-nginx
+    ingressClass: nginx
+
     # Run as DaemonSet so it lands on the control-plane node
     # which has ports 80/443 mapped to your Mac
     kind: DaemonSet

@@ -1,0 +1,10 @@
+# IngressClasses the lab's Ingresses refer to.
+#
+# They live in their own release on purpose. If the ingress-nginx chart owned the
+# `nginx` class, uninstalling ingress-nginx would delete it, and every Ingress with
+# `ingressClassName: nginx` would stop being served, even by Traefik's ingress-nginx
+# compatible provider (it only serves classes that exist with this controller value).
+classes:
+  - name: nginx
+    controller: k8s.io/ingress-nginx
+    default: false

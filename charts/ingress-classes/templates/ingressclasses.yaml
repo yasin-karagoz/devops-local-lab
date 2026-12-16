@@ -1,0 +1,11 @@
+{{- range .Values.classes }}
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: {{ .name }}
+  annotations:
+    ingressclass.kubernetes.io/is-default-class: {{ .default | default false | quote }}
+spec:
+  controller: {{ .controller }}
+{{- end }}
