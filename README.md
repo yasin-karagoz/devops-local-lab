@@ -42,6 +42,7 @@ make down    # tear it all down
 | TLS | cert-manager + a local root CA | [`charts/cert-manager`](charts/cert-manager/), [`charts/cluster-issuers`](charts/cluster-issuers/) |
 | GitOps | Argo CD: Terraform creates one root app, Argo CD installs the rest from Git, release channels as files | [`gitops/`](gitops/), [docs/gitops.md](docs/gitops.md) |
 | Supply chain | Kyverno: keyless (Sigstore) signature verification, digest pinning, workload rules in CEL | [`charts/policies`](charts/policies/), [docs/supply-chain.md](docs/supply-chain.md) |
+| Service mesh | Istio ambient (optional): mTLS, identity policy at L4 and L7, in-mesh HTTPRoute canary and timeouts | [`charts/mesh-demo`](charts/mesh-demo/), [docs/service-mesh.md](docs/service-mesh.md) |
 | Monitoring | kube-prometheus-stack | [`charts/kube-prometheus-stack`](charts/kube-prometheus-stack/) |
 | Tests | Smoke tests + CI that builds the whole lab on every PR | [`scripts/smoke-test.sh`](scripts/smoke-test.sh), [`.github/workflows/`](.github/workflows/) |
 
@@ -148,6 +149,8 @@ devops-local-lab/
 │   ├── channel-app/      deployed once per release channel
 │   ├── kyverno/          admission controller
 │   ├── policies/         signature verification + workload rules
+│   ├── istio-base/, istiod/, istio-cni/, ztunnel/   Istio ambient
+│   ├── mesh-demo/        mTLS, authorization, in-mesh routing
 │   ├── cert-manager/
 │   ├── cluster-issuers/  local root CA + `local-ca` ClusterIssuer
 │   ├── argocd/
@@ -167,7 +170,8 @@ devops-local-lab/
 - [x] **GitOps handoff**: Terraform bootstraps, Argo CD owns the rest from Git (app of apps, release channels, promotion by pull request) ([guide](docs/gitops.md))
 - [x] **Supply chain**: only images signed by a trusted publisher run, pinned to the verified digest; workload rules enforced at admission ([guide](docs/supply-chain.md))
 - [ ] **CI/CD**: reusable workflows that build, scan, sign and promote the lab's own images
-- [ ] **Service mesh**: Istio ambient mode (mTLS, authorization, in-mesh traffic shifting with Gateway API, observability, measured cost vs sidecars) ([plan](docs/istio-plan.md))
+- [x] **Service mesh**: Istio ambient mode with mTLS, L4/L7 authorization, in-mesh canary and timeouts, tested in CI ([guide](docs/service-mesh.md))
+- [ ] **Mesh observability and cost**: Kiali, mesh metrics, ambient vs sidecar measured ([plan](docs/istio-plan.md))
 - [ ] **Operators in Go**: self-service databases and resource right-sizing
 - [ ] **Observability**: dashboards as code, alerts with runbooks, a game day
 

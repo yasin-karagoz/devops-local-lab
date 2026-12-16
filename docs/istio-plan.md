@@ -1,6 +1,6 @@
 # Service mesh milestone: Istio (plan)
 
-Status: **planned**, not built yet. This document is the design to review before any code. It records the decisions, the build order and how each step will be tested, in the same way as the earlier milestones ([ingress migration](ingress-migration.md), [Ingress vs Gateway API](ingress-vs-gateway-api.md)).
+Status: **phases 1–6 built** (install, demo, mTLS, authorization, traffic, resilience): see [service-mesh.md](service-mesh.md). Phases 7–9 are still planned. This document is the design. It records the decisions, the build order and how each step will be tested, in the same way as the earlier milestones ([ingress migration](ingress-migration.md), [Ingress vs Gateway API](ingress-vs-gateway-api.md)).
 
 ## Goals
 

@@ -137,3 +137,15 @@ Short records of the main choices in the lab: what was decided, what else was co
 **Why:** one tool covers both signatures and configuration rules, the rules are CEL like the Kubernetes API itself, and keyless signing ties trust to the publisher's identity instead of a key. Digest pinning means the image that runs is the image that was verified.
 
 **Trade-off:** verification needs network access to Sigstore's public services; the policy webhook adds latency to the first admission of each image (results are cached).
+
+---
+
+## 14. Istio in ambient mode, optional
+
+**Decision:** Istio 1.30 in ambient mode, installed by Argo CD when `install_mesh=true`. Traefik stays the edge; the mesh handles traffic between workloads.
+
+**Alternatives:** sidecar mode (an Envoy per pod; planned as a comparison namespace); Linkerd; Cilium service mesh (would replace the Kind CNI).
+
+**Why:** ambient gives mTLS and identity to every pod in a namespace with a label and no restarts, and adds an L7 proxy (waypoint) only where it is needed. Routing uses the same Gateway API `HTTPRoute` as the edge.
+
+**Trade-off:** it is the heaviest part of the lab, so it is off by default and has its own CI job.

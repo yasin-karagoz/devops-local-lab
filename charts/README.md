@@ -80,6 +80,12 @@ Why this pattern: you maintain only your overrides, upstream fixes arrive by bum
 - `verify-image-signatures` (ImageValidatingPolicy, keyless Sigstore), `disallow-latest-tag`, `require-resources`, `require-non-root` (ValidatingPolicy, CEL)
 - Enforced in namespaces labelled `lab.devops/policy: enforced`; creates `secure-apps`. See [docs/supply-chain.md](../docs/supply-chain.md)
 
+**istio-base, istiod, istio-cni, ztunnel**
+- Istio 1.30.9 with `profile: ambient`, from the official OCI charts. Optional (`install_mesh`). Istio does not install Gateway API CRDs; `gateway-api-crds` owns them
+
+**mesh-demo** (local chart)
+- Ambient namespace with a waypoint, STRICT mTLS, L4 and L7 AuthorizationPolicies, and an in-mesh HTTPRoute (header match, 90/10 weights, 2s timeout). See [docs/service-mesh.md](../docs/service-mesh.md)
+
 **cert-manager**
 - `crds.enabled: true`: installs the CRDs with the chart
 - `replicaCount: 1`
