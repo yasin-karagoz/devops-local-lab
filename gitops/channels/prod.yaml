@@ -1,0 +1,3 @@
+# Release channel "prod": promoted from dev. Change it only in a reviewed pull request.
+name: prod
+version: v1.10.4

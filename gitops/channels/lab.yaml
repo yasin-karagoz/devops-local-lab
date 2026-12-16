@@ -1,0 +1,3 @@
+# Release channel "lab": gets every new version first.
+name: lab
+version: v1.12.0

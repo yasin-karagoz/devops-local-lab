@@ -1,0 +1,29 @@
+{{- if .Values.apps.demo }}
+# Ingress API vs Gateway API demo (docs/ingress-vs-gateway-api.md). The HTTPRoutes
+# need a Gateway, which exists only when Traefik runs.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-app
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.revision }}
+    path: charts/demo-app
+    helm:
+      releaseName: demo-app
+      valuesObject:
+        gateway:
+          enabled: {{ ne .Values.cluster.ingressMode "nginx" }}
+          httpsPort: {{ .Values.cluster.traefikHttpsPort }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo
+  {{- include "apps.syncPolicy" . | nindent 2 }}
+{{- end }}

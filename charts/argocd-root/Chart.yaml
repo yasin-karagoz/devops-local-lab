@@ -1,0 +1,5 @@
+apiVersion: v2
+name: argocd-root
+description: The one Argo CD Application Terraform creates; Argo CD manages everything under gitops/apps from Git
+type: application
+version: 0.1.0

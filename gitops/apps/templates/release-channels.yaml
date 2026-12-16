@@ -1,0 +1,45 @@
+{{- if .Values.apps.channels }}
+# Release channels: one Application per file in gitops/channels/. Promoting a
+# version is a pull request that edits one of those files.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: release-channels
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: {{ .Values.repoURL }}
+        revision: {{ .Values.revision }}
+        files:
+          - path: gitops/channels/*.yaml
+  template:
+    metadata:
+      name: {{ `channel-{{ .name }}` }}
+      labels:
+        lab.devops/channel: {{ `"{{ .name }}"` }}
+    spec:
+      project: default
+      source:
+        repoURL: {{ .Values.repoURL }}
+        targetRevision: {{ .Values.revision }}
+        path: charts/channel-app
+        helm:
+          releaseName: {{ `channel-{{ .name }}` }}
+          valuesObject:
+            channel: {{ `"{{ .name }}"` }}
+            version: {{ `"{{ .version }}"` }}
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: {{ `channel-{{ .name }}` }}
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+{{- end }}

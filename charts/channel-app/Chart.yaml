@@ -1,0 +1,5 @@
+apiVersion: v2
+name: channel-app
+description: A small app deployed once per release channel, at the version that channel pins
+type: application
+version: 0.1.0

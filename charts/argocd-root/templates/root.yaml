@@ -1,0 +1,27 @@
+# App of apps: renders gitops/apps (a Helm chart of Argo CD Applications) from Git.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform
+  namespace: {{ .Release.Namespace }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io   # deleting the root deletes the apps it created
+spec:
+  project: default
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.revision }}
+    path: gitops/apps
+    helm:
+      valuesObject:
+        repoURL: {{ .Values.repoURL }}
+        revision: {{ .Values.revision }}
+        cluster: {{- toYaml .Values.cluster | nindent 10 }}
+        apps: {{- toYaml .Values.apps | nindent 10 }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ .Release.Namespace }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

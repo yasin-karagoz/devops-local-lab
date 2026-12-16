@@ -1,0 +1,6 @@
+channel: lab          # set by the release-channels ApplicationSet
+version: v1.12.0      # image tag of traefik/whoami for this channel
+image: traefik/whoami
+host: "{{ .Values.channel }}.channels.localhost"
+ingressClassName: nginx
+clusterIssuer: local-ca

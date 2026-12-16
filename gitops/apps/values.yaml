@@ -1,0 +1,10 @@
+# Passed in by the root Application (charts/argocd-root). Defaults are for `helm template`.
+repoURL: https://github.com/yasin-karagoz/devops-local-lab.git
+revision: main
+cluster:
+  ingressMode: nginx
+  traefikHttpsPort: 443
+apps:
+  monitoring: true
+  demo: true
+  channels: true

@@ -1,0 +1,13 @@
+# Set by Terraform (platform/main.tf). Git is the source of truth for everything
+# under gitops/apps; these values are the cluster facts Terraform knows.
+repoURL: https://github.com/yasin-karagoz/devops-local-lab.git
+revision: main
+
+cluster:
+  ingressMode: nginx      # nginx | both | traefik
+  traefikHttpsPort: 443   # host port where the Gateway serves HTTPS
+
+apps:
+  monitoring: true
+  demo: true
+  channels: true

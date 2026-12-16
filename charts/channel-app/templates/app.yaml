@@ -1,0 +1,75 @@
+{{- $host := tpl .Values.host . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: whoami
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: whoami
+    lab.devops/channel: {{ .Values.channel | quote }}
+    app.kubernetes.io/version: {{ .Values.version | quote }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: whoami}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: whoami
+        lab.devops/channel: {{ .Values.channel | quote }}
+        app.kubernetes.io/version: {{ .Values.version | quote }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: whoami
+          image: "{{ .Values.image }}:{{ .Values.version }}"
+          env:
+            - name: WHOAMI_NAME
+              value: "{{ .Values.channel }}@{{ .Values.version }}"
+            - name: WHOAMI_PORT_NUMBER
+              value: "8080"
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 32Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: whoami
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector: {app.kubernetes.io/name: whoami}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: whoami
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    cert-manager.io/cluster-issuer: {{ .Values.clusterIssuer }}
+spec:
+  ingressClassName: {{ .Values.ingressClassName }}
+  tls:
+    - hosts: [{{ $host | quote }}]
+      secretName: whoami-tls
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: whoami, port: {name: http}}
