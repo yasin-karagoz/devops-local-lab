@@ -82,11 +82,17 @@ Short records of the main choices in the lab: what was decided, what else was co
 
 ---
 
-## 9. ingress-nginx is kept for now
+## 9. Migrating off ingress-nginx to Traefik, side by side
 
-**Decision:** Keep ingress-nginx 4.15.1 in the foundation and migrate as a separate, documented step.
+**Decision:** Keep ingress-nginx as the starting point and migrate to Traefik with a reversible, three-state switch (`nginx` → `both` → `traefik`). Full runbook: [ingress-migration.md](ingress-migration.md).
 
-**Why:** The ingress-nginx project has been retired upstream (no releases since March 2026), so it will not receive security fixes. Migrating is a realistic platform task with its own risks (annotation differences, cutover, rollback), so it gets its own milestone instead of being hidden inside a version upgrade.
+**Alternatives:** Envoy Gateway or NGINX Gateway Fabric (Gateway API only, so every Ingress must be rewritten first); Istio's gateway (only worth it with a mesh); a "big bang" swap.
+
+**Why Traefik:** its `kubernetesIngressNGINX` provider serves existing `nginx`-class Ingresses and understands most ingress-nginx annotations, so the controller can be replaced **before** any team changes its manifests. It also implements the Gateway API, which keeps the next step open.
+
+**What makes it safe:** the IngressClass is owned by its own release, a second port lane lets both controllers serve the same hosts, the smoke test checks every host through every active controller, and CI rehearses cutover **and rollback** on every push.
+
+**Trade-off:** compatibility is not 100%. Some annotations are unsupported or behave differently; `make ingress-inventory` finds them before cutover.
 
 ---
 

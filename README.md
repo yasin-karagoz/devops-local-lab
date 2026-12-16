@@ -36,7 +36,7 @@ make down    # tear it all down
 | Cluster | Kind + Terraform (`tehcyx/kind`) | [`cluster/`](cluster/) |
 | Image registry | `registry:3` container on the Kind network | [`cluster/registry.tf`](cluster/registry.tf) |
 | Platform install | Terraform Helm provider | [`platform/`](platform/) |
-| Ingress | ingress-nginx (migration to a maintained controller is planned) | [`charts/nginx-ingress`](charts/nginx-ingress/) |
+| Ingress | ingress-nginx today, with a tested, reversible migration to Traefik | [`charts/nginx-ingress`](charts/nginx-ingress/), [`charts/traefik`](charts/traefik/), [docs/ingress-migration.md](docs/ingress-migration.md) |
 | TLS | cert-manager + a local root CA | [`charts/cert-manager`](charts/cert-manager/), [`charts/cluster-issuers`](charts/cluster-issuers/) |
 | GitOps | Argo CD | [`charts/argocd`](charts/argocd/) |
 | Monitoring | kube-prometheus-stack | [`charts/kube-prometheus-stack`](charts/kube-prometheus-stack/) |
@@ -120,6 +120,8 @@ kubectl run my-app --image=localhost:5001/my-app:1.0
 | `make lint` | Terraform fmt/validate and Helm lint (what CI runs first) |
 | `make ca` | Export the local root CA certificate |
 | `make argocd-password` | Print the initial Argo CD admin password |
+| `make ingress MODE=both` | Ingress migration: `nginx` → `both` (side by side) → `traefik`; `both` again rolls back |
+| `make ingress-inventory` | List Ingresses and flag nginx annotations Traefik does not support |
 
 ---
 
@@ -130,12 +132,14 @@ devops-local-lab/
 ├── cluster/            Terraform: Kind cluster + local registry
 ├── platform/           Terraform: installs the charts below, in order
 ├── charts/             Wrapper Helm charts (upstream chart + local values)
+│   ├── ingress-classes/  IngressClass objects, owned apart from any controller
 │   ├── nginx-ingress/
+│   ├── traefik/
 │   ├── cert-manager/
 │   ├── cluster-issuers/  local root CA + `local-ca` ClusterIssuer
 │   ├── argocd/
 │   └── kube-prometheus-stack/
-├── scripts/            Smoke tests
+├── scripts/            Smoke tests, ingress inventory
 ├── docs/               Design decisions and chart notes
 └── Makefile
 ```
@@ -145,7 +149,7 @@ devops-local-lab/
 ## Roadmap
 
 - [x] **Foundation**: reproducible cluster + platform, local CA, smoke tests, CI on every PR
-- [ ] **Ingress migration**: move from the retired ingress-nginx to Traefik with a documented, zero-downtime cutover
+- [x] **Ingress migration**: ingress-nginx → Traefik side by side, cutover and rollback, rehearsed in CI ([runbook](docs/ingress-migration.md))
 - [ ] **Ingress API vs Gateway API**: the same app exposed both ways, with a written comparison
 - [ ] **GitOps handoff**: Terraform bootstraps only Argo CD; Argo CD manages the rest (app-of-apps, release channels)
 - [ ] **CI/CD and supply chain**: build, scan, sign (cosign) and admission policy (Kyverno)
