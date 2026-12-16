@@ -4,7 +4,7 @@ output "cluster_name" {
 }
 
 output "kubeconfig_path" {
-  description = "Path to the kubeconfig file for the Kind cluster"
+  description = "Path to the kubeconfig file for the Kind cluster (export KUBECONFIG=...)"
   value       = kind_cluster.this.kubeconfig_path
 }
 
@@ -14,9 +14,14 @@ output "kubeconfig" {
   sensitive   = true
 }
 
+output "node_count" {
+  description = "Total number of nodes (control-plane + workers)"
+  value       = 1 + var.worker_count
+}
+
 output "registry_url" {
   description = "Local Docker registry URL (push images here)"
-  value       = "localhost:${var.registry_port}"
+  value       = local.registry_host_address
 }
 
 output "registry_container_name" {

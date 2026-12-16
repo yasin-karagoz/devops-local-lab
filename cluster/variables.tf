@@ -4,16 +4,21 @@ variable "cluster_name" {
   default     = "local-k8s"
 }
 
-variable "kubernetes_version" {
-  description = "Kubernetes version to use for the Kind cluster (Kind node image tag)"
+variable "node_image" {
+  description = "Kind node image. Pinned by digest to the image built for the Kind release the provider bundles (kind v0.33.0)."
   type        = string
-  default     = "v1.29.2"
+  default     = "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
 }
 
 variable "worker_count" {
-  description = "Number of worker nodes"
+  description = "Number of worker nodes. Use 0 for the lite profile (single node)."
   type        = number
   default     = 2
+
+  validation {
+    condition     = var.worker_count >= 0 && var.worker_count <= 5
+    error_message = "worker_count must be between 0 and 5."
+  }
 }
 
 variable "registry_name" {
@@ -26,4 +31,10 @@ variable "registry_port" {
   description = "Host port for the local Docker registry"
   type        = number
   default     = 5001
+}
+
+variable "registry_image_tag" {
+  description = "Tag of the registry image (distribution/registry)"
+  type        = string
+  default     = "3"
 }
