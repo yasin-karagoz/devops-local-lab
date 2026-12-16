@@ -100,3 +100,15 @@ lint: ## Check formatting, validate Terraform and lint the charts
 	done
 	bash -n scripts/smoke-test.sh
 	bash -n scripts/ingress-inventory.sh
+	bash -n scripts/gameday.sh
+
+.PHONY: test-alerts
+test-alerts: ## Unit-test the SLO and Argo CD alert rules with promtool
+	helm dependency update charts/slo >/dev/null
+	helm template slo charts/slo -n monitoring --show-only templates/rules.yaml | yq '.spec' > tests/alerts/rules.generated.yaml
+	promtool check rules tests/alerts/rules.generated.yaml
+	promtool test rules tests/alerts/slo-test.yaml
+
+.PHONY: gameday
+gameday: ## Break the channels with a bad commit, wait for the page, revert (docs/game-day.md)
+	scripts/gameday.sh

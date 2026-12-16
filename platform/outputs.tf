@@ -49,7 +49,7 @@ output "demo_urls" {
 output "gitops_applications" {
   description = "Argo CD Applications the root app creates (the smoke test waits for each)"
   value = concat(
-    var.install_monitoring ? ["monitoring"] : [],
+    var.install_monitoring ? ["monitoring", "slo"] : [],
     var.install_demo ? ["demo-app"] : [],
     var.install_policies ? ["kyverno", "policies"] : [],
     var.install_mesh ? ["istio-base", "istiod", "istio-cni", "ztunnel", "mesh-demo"] : [],

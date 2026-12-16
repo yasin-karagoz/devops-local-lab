@@ -1,0 +1,36 @@
+# SLOs and alerts for the lab (docs/observability.md).
+# Argo CD deploys this chart after the monitoring app, which brings the CRDs.
+
+# Passed in by gitops/apps: which ingress controller the probes go through.
+ingressMode: nginx
+ingressServices:
+  nginx: nginx-ingress-ingress-nginx-controller.ingress-nginx.svc
+  traefik: traefik.traefik.svc
+
+# One synthetic check per release channel (keep in step with gitops/channels/).
+# Each check makes a real HTTPS request through the ingress controller, as a user would.
+channels: [lab, dev, prod]
+probeInterval: 15s
+
+# Availability objective for every channel: 99% of checks succeed.
+# The error budget is 1%. Burn-rate alerts follow the multiwindow, multi-burn-rate
+# pattern from the Google SRE Workbook (chapter 5, "Alerting on SLOs").
+objective: 0.99
+
+runbookBaseURL: https://github.com/yasin-karagoz/devops-local-lab/blob/main/docs/runbooks
+
+# Scrape Argo CD's application controller (its metrics Service is turned on in charts/argocd)
+argocdMetrics:
+  enabled: true
+  namespace: argocd
+
+prometheus-blackbox-exporter:
+  fullnameOverride: blackbox-exporter
+  # The modules come from templates/blackbox-config.yaml, generated from `channels`
+  configExistingSecretName: blackbox-config
+  # Pick up a changed channel list without a restart
+  configAutoReload:
+    enabled: true
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 64Mi}

@@ -17,6 +17,8 @@ env:
   TERRAFORM_VERSION: 1.17.3
   HELM_VERSION: v3.22.2
   KUBECTL_VERSION: v1.37.4
+  PROMETHEUS_VERSION: 3.17.0
+  PROMETHEUS_SHA256: 9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
   CHECKPOINT_DISABLE: "1"
   # Argo CD syncs the commit under test, from the repository it was pushed to
   TF_VAR_gitops_repo_url: https://github.com/${{ github.event.pull_request.head.repo.full_name || github.repository }}.git
@@ -43,6 +45,17 @@ jobs:
 
       - name: Terraform fmt/validate, Helm lint
         run: make lint
+
+      - name: Install promtool
+        run: |
+          curl -sSfL -o /tmp/prometheus.tgz \
+            "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/prometheus-${PROMETHEUS_VERSION}.linux-amd64.tar.gz"
+          echo "${PROMETHEUS_SHA256}  /tmp/prometheus.tgz" | sha256sum -c -
+          tar -xzf /tmp/prometheus.tgz -C /tmp
+          sudo install "/tmp/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" /usr/local/bin/promtool
+
+      - name: Alert rule unit tests (promtool)
+        run: make test-alerts
 
   e2e:
     name: End-to-end (full lab on Kind)
@@ -199,6 +212,92 @@ jobs:
           kubectl -n istio-system logs daemonset/ztunnel --tail=80 || true
           kubectl -n mesh-demo logs deploy/waypoint --tail=80 || true
           kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true
+
+      - name: make down
+        if: always()
+        run: make down
+
+  # docs/game-day.md: push a bad commit to a branch Argo CD follows, wait for the
+  # SLO page, revert in Git, wait for recovery. Needs to push a temporary branch,
+  # so it does not run on pull requests (their token is read-only).
+  gameday:
+    name: Game day (bad commit → SLO page → git revert)
+    needs: lint
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: write
+    env:
+      GAMEDAY_BRANCH: gameday/${{ github.run_id }}-${{ github.run_attempt }}
+      TF_VAR_gitops_revision: gameday/${{ github.run_id }}-${{ github.run_attempt }}
+      TF_VAR_install_demo: "false"
+      TF_VAR_install_policies: "false"
+      GAMEDAY_REPORT: gameday-report.md
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
+        with:
+          version: ${{ env.KUBECTL_VERSION }}
+
+      - name: Push a temporary branch for Argo CD to follow
+        env:
+          GAMEDAY_REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git push "$GAMEDAY_REMOTE" "HEAD:refs/heads/$GAMEDAY_BRANCH"
+
+      - name: make up
+        run: make up
+
+      - name: make test
+        run: make test
+
+      - name: make gameday
+        env:
+          GAMEDAY_REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: make gameday
+
+      - name: Game day report
+        if: always()
+        run: if [ -f gameday-report.md ]; then cat gameday-report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: gameday-report
+          path: gameday-report.md
+          if-no-files-found: ignore
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          KUBECONFIG=$(terraform -chdir=cluster output -raw kubeconfig_path)
+          export KUBECONFIG
+          kubectl get pods -A -o wide || true
+          kubectl -n argocd get applications -o wide || true
+          kubectl -n monitoring get probes,prometheusrules,servicemonitors || true
+          kubectl -n monitoring logs deploy/blackbox-exporter --tail=60 || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true
+
+      - name: Delete the temporary branch
+        if: always()
+        env:
+          GAMEDAY_REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: git push "$GAMEDAY_REMOTE" --delete "$GAMEDAY_BRANCH" || true
 
       - name: make down
         if: always()

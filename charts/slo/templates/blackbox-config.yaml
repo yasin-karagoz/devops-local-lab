@@ -1,0 +1,27 @@
+# One blackbox module per channel. The request goes to the ingress controller's
+# Service with the channel's Host header and SNI, so it takes the same path as a
+# user's request: ingress controller → Ingress rule → Service → pod.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: blackbox-config
+  namespace: {{ .Release.Namespace }}
+stringData:
+  blackbox.yaml: |
+    modules:
+    {{- range .Values.channels }}
+      http_channel_{{ . }}:
+        prober: http
+        timeout: 5s
+        http:
+          preferred_ip_protocol: ip4
+          valid_status_codes: [200]
+          headers:
+            Host: {{ . }}.channels.localhost
+          # The body names the channel, so a request routed to the wrong app also fails
+          fail_if_body_not_matches_regexp: ["Name: {{ . }}@"]
+          tls_config:
+            server_name: {{ . }}.channels.localhost
+            # Availability check only. TLS trust is checked by the smoke test (make test).
+            insecure_skip_verify: true
+    {{- end }}

@@ -1,0 +1,86 @@
+{{- $budget := include "slo.budget" . }}
+{{- $runbooks := .Values.runbookBaseURL }}
+# Recording rules and alerts. Unit tests: charts/slo/tests/ (make test-alerts).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: slo
+  namespace: {{ .Release.Namespace }}
+spec:
+  groups:
+    # Share of failed synthetic checks per channel over each alerting window.
+    # avg_over_time(probe_success) is the success ratio, because each check is 0 or 1.
+    - name: channel-availability.rules
+      interval: 30s
+      rules:
+      {{- range list "5m" "30m" "1h" "6h" }}
+        - record: channel:probe_error_ratio:rate{{ . }}
+          expr: 1 - avg by (channel) (avg_over_time(probe_success{job="channel-availability"}[{{ . }}]))
+      {{- end }}
+
+    - name: channel-availability.alerts
+      rules:
+        # Page: at this rate the 30-day error budget is gone in about 2 days.
+        # Both windows must agree: the 1h window proves it is not a blip, the 5m window
+        # lets the alert resolve soon after the problem is fixed.
+        - alert: ChannelAvailabilityFastBurn
+          expr: |
+            channel:probe_error_ratio:rate5m > (14.4 * {{ $budget }})
+            and
+            channel:probe_error_ratio:rate1h > (14.4 * {{ $budget }})
+          for: 2m
+          labels:
+            severity: critical
+            slo: channel-availability
+          annotations:
+            summary: {{ `Channel {{ $labels.channel }} is failing synthetic checks fast` | quote }}
+            description: {{ printf "%s %v%% of checks succeeding." `{{ $value | humanizePercentage }} of checks to https://{{ $labels.channel }}.channels.localhost failed over the last 5 minutes. The objective is` (mulf .Values.objective 100) | quote }}
+            runbook_url: {{ $runbooks }}/ChannelAvailabilityFastBurn.md
+
+        # Ticket: a slower leak that would still use the budget up in about 5 days.
+        - alert: ChannelAvailabilitySlowBurn
+          expr: |
+            channel:probe_error_ratio:rate30m > (6 * {{ $budget }})
+            and
+            channel:probe_error_ratio:rate6h > (6 * {{ $budget }})
+          for: 15m
+          labels:
+            severity: warning
+            slo: channel-availability
+          annotations:
+            summary: {{ `Channel {{ $labels.channel }} is using its error budget faster than planned` | quote }}
+            description: {{ `{{ $value | humanizePercentage }} of checks failed over the last 30 minutes.` | quote }}
+            runbook_url: {{ $runbooks }}/ChannelAvailabilitySlowBurn.md
+
+        # Without checks there is no SLO: alert when the measurement itself stops.
+        - alert: ChannelProbesMissing
+          expr: absent(probe_success{job="channel-availability"})
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: No synthetic check results for the release channels
+            description: Prometheus has no probe_success series for job channel-availability. The availability alerts cannot fire.
+            runbook_url: {{ $runbooks }}/ChannelProbesMissing.md
+
+    - name: argocd.alerts
+      rules:
+        - alert: ArgoCDAppUnhealthy
+          expr: argocd_app_info{health_status!="Healthy"} == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: {{ `Argo CD app {{ $labels.name }} is {{ $labels.health_status }}` | quote }}
+            description: {{ `The app has not been Healthy for 15 minutes.` | quote }}
+            runbook_url: {{ $runbooks }}/ArgoCDAppUnhealthy.md
+
+        - alert: ArgoCDAppOutOfSync
+          expr: argocd_app_info{sync_status!="Synced"} == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: {{ `Argo CD app {{ $labels.name }} is {{ $labels.sync_status }}` | quote }}
+            description: The cluster has not matched Git for 15 minutes. Automated sync is failing or was turned off.
+            runbook_url: {{ $runbooks }}/ArgoCDAppOutOfSync.md

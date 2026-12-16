@@ -37,6 +37,10 @@ argo-cd:
   # Single replica for everything — saves resources on a laptop
   controller:
     replicas: 1
+    # Metrics Service only. The ServiceMonitor lives in charts/slo, because Argo CD is
+    # installed before the Prometheus Operator CRDs exist.
+    metrics:
+      enabled: true
 
   repoServer:
     replicas: 1

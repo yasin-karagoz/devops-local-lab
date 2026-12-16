@@ -44,6 +44,8 @@ make down    # tear it all down
 | Supply chain | Kyverno: keyless (Sigstore) signature verification, digest pinning, workload rules in CEL | [`charts/policies`](charts/policies/), [docs/supply-chain.md](docs/supply-chain.md) |
 | Service mesh | Istio ambient (optional): mTLS, identity policy at L4 and L7, in-mesh HTTPRoute canary and timeouts | [`charts/mesh-demo`](charts/mesh-demo/), [docs/service-mesh.md](docs/service-mesh.md) |
 | Monitoring | kube-prometheus-stack | [`charts/kube-prometheus-stack`](charts/kube-prometheus-stack/) |
+| SLOs and alerts | Synthetic checks through the ingress, multiwindow burn-rate alerts, Argo CD alerts, a runbook per alert, promtool unit tests | [`charts/slo`](charts/slo/), [docs/observability.md](docs/observability.md), [`docs/runbooks/`](docs/runbooks/) |
+| Game day | A bad commit breaks every channel; the page must fire and `git revert` must fix it, in CI on every push | [`scripts/gameday.sh`](scripts/gameday.sh), [docs/game-day.md](docs/game-day.md) |
 | Tests | Smoke tests + CI that builds the whole lab on every PR | [`scripts/smoke-test.sh`](scripts/smoke-test.sh), [`.github/workflows/`](.github/workflows/) |
 
 ---
@@ -120,11 +122,13 @@ kubectl run my-app --image=localhost:5001/my-app:1.0
 | Command | What it does |
 |---|---|
 | `make up` | Create the cluster and install the platform |
-| `make test` | Run the smoke tests (nodes, registry pulls, workloads, certificates, HTTPS, Ingress and Gateway API routing) |
+| `make test` | Run the smoke tests (nodes, registry pulls, workloads, certificates, HTTPS, Ingress and Gateway API routing, synthetic checks and alert rules loaded) |
 | `make status` | Show nodes, Helm releases and URLs |
 | `make down` | Destroy the platform, then the cluster |
 | `make reset` | `down` + `up` + `test`: proves the lab rebuilds from scratch |
 | `make lint` | Terraform fmt/validate and Helm lint (what CI runs first) |
+| `make test-alerts` | Unit-test the alert rules with promtool |
+| `make gameday` | Push a bad commit, wait for the SLO page, revert in Git, wait for recovery ([guide](docs/game-day.md)) |
 | `make ca` | Export the local root CA certificate |
 | `make argocd-password` | Print the initial Argo CD admin password |
 | `make ingress MODE=both` | Ingress migration: `nginx` → `both` (side by side) → `traefik`; `both` again rolls back |
@@ -154,9 +158,11 @@ devops-local-lab/
 │   ├── cert-manager/
 │   ├── cluster-issuers/  local root CA + `local-ca` ClusterIssuer
 │   ├── argocd/
-│   └── kube-prometheus-stack/
-├── scripts/            Smoke tests, ingress inventory
-├── docs/               Design decisions, migration runbook, Ingress vs Gateway API
+│   ├── kube-prometheus-stack/
+│   └── slo/              synthetic checks, burn-rate and Argo CD alerts
+├── scripts/            Smoke tests, game day, ingress inventory
+├── tests/alerts/       promtool unit tests for the alert rules
+├── docs/               Design decisions, runbooks, postmortems, migration and comparison guides
 └── Makefile
 ```
 
@@ -173,7 +179,8 @@ devops-local-lab/
 - [x] **Service mesh**: Istio ambient mode with mTLS, L4/L7 authorization, in-mesh canary and timeouts, tested in CI ([guide](docs/service-mesh.md))
 - [ ] **Mesh observability and cost**: Kiali, mesh metrics, ambient vs sidecar measured ([plan](docs/istio-plan.md))
 - [ ] **Operators in Go**: self-service databases and resource right-sizing
-- [ ] **Observability**: dashboards as code, alerts with runbooks, a game day
+- [x] **SLOs and game day**: burn-rate alerts with runbooks and unit tests; a scripted game day in CI (bad commit → page → `git revert`) ([guide](docs/game-day.md))
+- [ ] **Dashboards as code**: SLO and error-budget dashboards in Grafana
 
 See [docs/design-decisions.md](docs/design-decisions.md) for why the lab is built the way it is.
 

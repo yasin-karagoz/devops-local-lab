@@ -1,0 +1,20 @@
+{{- $target := printf "https://%s/" (include "slo.ingressService" .) }}
+{{- range .Values.channels }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: channel-{{ . }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  jobName: channel-availability
+  interval: {{ $.Values.probeInterval }}
+  module: http_channel_{{ . }}
+  prober:
+    url: blackbox-exporter.{{ $.Release.Namespace }}.svc:9115
+  targets:
+    staticConfig:
+      static: [{{ $target | quote }}]
+      labels:
+        channel: {{ . }}
+{{- end }}

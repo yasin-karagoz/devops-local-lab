@@ -1,0 +1,18 @@
+{{- if .Values.argocdMetrics.enabled }}
+# Argo CD application controller metrics (argocd_app_info has each app's sync and health)
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: argocd-application-controller
+  namespace: {{ .Release.Namespace }}
+spec:
+  namespaceSelector:
+    matchNames: [{{ .Values.argocdMetrics.namespace }}]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: argocd-metrics
+      app.kubernetes.io/component: application-controller
+  endpoints:
+    - port: http-metrics
+      interval: 30s
+{{- end }}

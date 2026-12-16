@@ -19,6 +19,10 @@ kubeconfig
 # Downloaded Helm chart dependencies (Chart.lock is committed, the archives are not)
 charts/*/charts/
 
+# Rendered by `make test-alerts`; game day report from `make gameday`
+tests/alerts/rules.generated.yaml
+gameday-report.md
+
 # Local-only files
 .claude/
 

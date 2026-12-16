@@ -1,0 +1,9 @@
+apiVersion: v2
+name: slo
+description: Synthetic availability checks, SLO burn-rate alerts and platform alerts for the lab
+type: application
+version: 1.0.0
+dependencies:
+  - name: prometheus-blackbox-exporter
+    version: "12.1.1"
+    repository: https://prometheus-community.github.io/helm-charts

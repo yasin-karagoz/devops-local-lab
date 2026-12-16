@@ -19,7 +19,7 @@ pass() { echo -e "${GREEN}✔ $1${NC}"; }
 fail() { echo -e "${RED}✘ $1${NC}"; exit 1; }
 info() { echo -e "${YELLOW}▶ $1${NC}"; }
 
-for cmd in terraform kubectl docker curl; do
+for cmd in terraform kubectl docker curl jq; do
   command -v "$cmd" >/dev/null || fail "$cmd not found"
 done
 
@@ -41,11 +41,11 @@ READY="$(kubectl get nodes --no-headers | grep -c ' Ready')"
 [[ "$READY" -eq "$EXPECTED_NODES" ]] || fail "Expected $EXPECTED_NODES Ready nodes, found $READY"
 pass "$READY/$EXPECTED_NODES nodes Ready"
 
-kubectl get node "${CLUSTER_NAME}-control-plane" -o jsonpath='{.metadata.labels.ingress-ready}' | grep -q true \
+[[ "$(kubectl get node "${CLUSTER_NAME}-control-plane" -o jsonpath='{.metadata.labels.ingress-ready}')" == true ]] \
   || fail "Control-plane node is missing the ingress-ready=true label"
 pass "Control-plane labelled ingress-ready=true"
 
-docker ps --filter "name=^${REGISTRY_CONTAINER}$" --filter status=running --format '{{.Names}}' | grep -q . \
+[[ -n "$(docker ps --filter "name=^${REGISTRY_CONTAINER}$" --filter status=running --format '{{.Names}}')" ]] \
   || fail "Registry container $REGISTRY_CONTAINER is not running"
 curl -sf "http://$REGISTRY/v2/" >/dev/null || fail "Registry not reachable at $REGISTRY"
 pass "Registry running at $REGISTRY"
@@ -206,8 +206,8 @@ esac
 # Sends N requests and prints how many each version answered, e.g. "v1=31 v2=9"
 count_versions() {
   local host="$1" port="$2" n="$3"; shift 3
-  local v1=0 v2=0 body i
-  for i in $(seq 1 "$n"); do
+  local v1=0 v2=0 body
+  for _ in $(seq 1 "$n"); do
     body="$(curl -s --cacert "$CA_FILE" --resolve "$host:$port:127.0.0.1" "$@" "https://$host:$port/" || true)"
     case "$body" in
       *"Name: v1"*) v1=$((v1 + 1)) ;;
@@ -252,8 +252,8 @@ if $DEMO; then
 
     check_split "Gateway API weights (80/20)" "$GW" "$GW_HTTPS"
 
-    curl -s --cacert "$CA_FILE" --resolve "$GW:$GW_HTTPS:127.0.0.1" "https://$GW:$GW_HTTPS/" \
-      | grep -qi '^X-Routed-By: gateway-api' \
+    grep -qi '^X-Routed-By: gateway-api' \
+      <<<"$(curl -s --cacert "$CA_FILE" --resolve "$GW:$GW_HTTPS:127.0.0.1" "https://$GW:$GW_HTTPS/")" \
       || fail "RequestHeaderModifier filter did not add X-Routed-By"
     pass "Gateway API filter: X-Routed-By header added"
 
@@ -387,6 +387,48 @@ if [[ ${#CHANNELS[@]} -gt 0 ]]; then
     [[ "$body" == *"Name: $ch@$version"* ]] || fail "https://$ch.channels.localhost did not answer as $ch@$version"
     pass "channel $ch serves $version, as pinned in gitops/channels/$ch.yaml"
   done
+fi
+
+# ── SLO monitoring (docs/observability.md) ───────────────────
+if has_app slo; then
+  info "SLO monitoring"
+  prom() {
+    curl -s --cacert "$CA_FILE" --resolve prometheus.localhost:443:127.0.0.1 \
+      "https://prometheus.localhost/api/v1/$1" "${@:2}"
+  }
+  query() { prom query --data-urlencode "query=$1" | jq -r '.data.result[0].value[1] // "none"'; }
+
+  groups="$(prom rules | jq -r '[.data.groups[].name] | join(" ")')"
+  for g in channel-availability.rules channel-availability.alerts argocd.alerts; do
+    [[ " $groups " == *" $g "* ]] || fail "Prometheus has not loaded rule group $g (has: $groups)"
+  done
+  pass "Prometheus loaded the SLO and Argo CD rule groups"
+
+  if [[ ${#CHANNELS[@]} -gt 0 ]]; then
+    passing=""
+    for _ in $(seq 1 40); do   # the first checks run within a minute of the Probe objects
+      passing="$(query 'count(probe_success{job="channel-availability"} == 1)')"
+      [[ "$passing" == "${#CHANNELS[@]}" ]] && break
+      sleep 10
+    done
+    [[ "$passing" == "${#CHANNELS[@]}" ]] \
+      || fail "Synthetic checks: expected ${#CHANNELS[@]} passing, Prometheus has $passing"
+    pass "Synthetic checks pass for ${CHANNELS[*]} (through the ingress controller)"
+  fi
+
+  apps_seen="none"
+  for _ in $(seq 1 30); do
+    apps_seen="$(query 'count(argocd_app_info)')"
+    [[ "$apps_seen" != none ]] && break
+    sleep 10
+  done
+  [[ "$apps_seen" != none ]] || fail "Prometheus has no argocd_app_info: Argo CD metrics are not scraped"
+  pass "Argo CD metrics scraped ($apps_seen apps)"
+
+  firing="$(prom alerts | jq -r '[.data.alerts[] | select(.state == "firing") | .labels.alertname
+    | select(test("^(ChannelAvailability|ChannelProbes|ArgoCDApp)"))] | unique | join(", ")')"
+  [[ -z "$firing" ]] || fail "Lab alerts firing on a fresh lab: $firing"
+  pass "No lab alerts firing"
 fi
 
 echo -e "\n${GREEN}All checks passed.${NC}"

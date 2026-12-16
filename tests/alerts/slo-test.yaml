@@ -1,0 +1,145 @@
+# Unit tests for charts/slo/templates/rules.yaml. Run: make test-alerts
+# rules.generated.yaml is rendered from the chart by `make test-alerts` (not committed).
+rule_files:
+  - rules.generated.yaml
+
+evaluation_interval: 30s
+
+tests:
+  # A real outage: the lab channel fails every check from 20m15s on.
+  # The page needs 5m and 1h above 14.4x the budget for 2m, so it fires
+  # a few minutes in, not on the first failed check. dev stays healthy.
+  - name: outage pages, healthy channel stays quiet
+    interval: 15s
+    input_series:
+      - series: 'probe_success{job="channel-availability", channel="lab"}'
+        values: '1x80 0x60'
+      - series: 'probe_success{job="channel-availability", channel="dev"}'
+        values: '1x140'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: ChannelAvailabilityFastBurn
+        exp_alerts: []   # 5m window is over the threshold, 1h window not yet
+      - eval_time: 30m
+        alertname: ChannelAvailabilityFastBurn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: channel-availability
+              channel: lab
+            exp_annotations:
+              summary: Channel lab is failing synthetic checks fast
+              description: 100% of checks to https://lab.channels.localhost failed over the last 5 minutes. The objective is 99% of checks succeeding.
+              runbook_url: https://github.com/yasin-karagoz/devops-local-lab/blob/main/docs/runbooks/ChannelAvailabilityFastBurn.md
+      - eval_time: 30m
+        alertname: ChannelProbesMissing
+        exp_alerts: []
+    promql_expr_test:
+      - expr: channel:probe_error_ratio:rate5m
+        eval_time: 30m
+        exp_samples:
+          - labels: 'channel:probe_error_ratio:rate5m{channel="dev"}'
+            value: 0
+          - labels: 'channel:probe_error_ratio:rate5m{channel="lab"}'
+            value: 1
+
+  # One minute of failures (4 checks) must not page anyone.
+  - name: a short blip does not page
+    interval: 15s
+    input_series:
+      - series: 'probe_success{job="channel-availability", channel="lab"}'
+        values: '1x80 0x3 1x80'
+    alert_rule_test:
+      - eval_time: 21m30s
+        alertname: ChannelAvailabilityFastBurn
+        exp_alerts: []
+      - eval_time: 24m
+        alertname: ChannelAvailabilityFastBurn
+        exp_alerts: []
+
+  # Slow burn, tested on the recorded ratios directly (6h of raw checks is long to write out).
+  - name: slow burn opens a ticket only when both windows agree
+    interval: 1m
+    input_series:
+      - series: 'channel:probe_error_ratio:rate30m{channel="prod"}'
+        values: '0.08x60'
+      - series: 'channel:probe_error_ratio:rate6h{channel="prod"}'
+        values: '0.08x60'
+      # dev: a bad 30 minutes, but the 6h window is fine
+      - series: 'channel:probe_error_ratio:rate30m{channel="dev"}'
+        values: '0.2x60'
+      - series: 'channel:probe_error_ratio:rate6h{channel="dev"}'
+        values: '0.03x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ChannelAvailabilitySlowBurn
+        exp_alerts: []   # still pending (for: 15m)
+      - eval_time: 20m
+        alertname: ChannelAvailabilitySlowBurn
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: channel-availability
+              channel: prod
+            exp_annotations:
+              summary: Channel prod is using its error budget faster than planned
+              description: 8% of checks failed over the last 30 minutes.
+              runbook_url: https://github.com/yasin-karagoz/devops-local-lab/blob/main/docs/runbooks/ChannelAvailabilitySlowBurn.md
+
+  - name: missing checks are an alert of their own
+    interval: 1m
+    input_series:
+      - series: 'up{job="something-else"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ChannelProbesMissing
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: ChannelProbesMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: channel-availability
+            exp_annotations:
+              summary: No synthetic check results for the release channels
+              description: Prometheus has no probe_success series for job channel-availability. The availability alerts cannot fire.
+              runbook_url: https://github.com/yasin-karagoz/devops-local-lab/blob/main/docs/runbooks/ChannelProbesMissing.md
+
+  - name: Argo CD apps that stay unhealthy or out of sync
+    interval: 1m
+    input_series:
+      - series: 'argocd_app_info{name="channel-lab", health_status="Degraded", sync_status="Synced"}'
+        values: '1x30'
+      - series: 'argocd_app_info{name="monitoring", health_status="Healthy", sync_status="OutOfSync"}'
+        values: '1x30'
+      - series: 'argocd_app_info{name="channel-prod", health_status="Healthy", sync_status="Synced"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ArgoCDAppUnhealthy
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ArgoCDAppUnhealthy
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              name: channel-lab
+              health_status: Degraded
+              sync_status: Synced
+            exp_annotations:
+              summary: Argo CD app channel-lab is Degraded
+              description: The app has not been Healthy for 15 minutes.
+              runbook_url: https://github.com/yasin-karagoz/devops-local-lab/blob/main/docs/runbooks/ArgoCDAppUnhealthy.md
+      - eval_time: 20m
+        alertname: ArgoCDAppOutOfSync
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              name: monitoring
+              health_status: Healthy
+              sync_status: OutOfSync
+            exp_annotations:
+              summary: Argo CD app monitoring is OutOfSync
+              description: The cluster has not matched Git for 15 minutes. Automated sync is failing or was turned off.
+              runbook_url: https://github.com/yasin-karagoz/devops-local-lab/blob/main/docs/runbooks/ArgoCDAppOutOfSync.md

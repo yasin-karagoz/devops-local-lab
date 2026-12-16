@@ -30,9 +30,12 @@ kube-prometheus-stack:
     prometheusSpec:
       replicas: 1
       retention: 7d
-      # Scrape all ServiceMonitors across all namespaces
+      # Pick up ServiceMonitors, PodMonitors, Probes and rules from every namespace and
+      # release, not only this chart's (charts/slo brings probes and alerts)
       serviceMonitorSelectorNilUsesHelmValues: false
       podMonitorSelectorNilUsesHelmValues: false
+      probeSelectorNilUsesHelmValues: false
+      ruleSelectorNilUsesHelmValues: false
 
     ingress:
       enabled: true
