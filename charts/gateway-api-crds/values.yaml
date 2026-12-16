@@ -1,0 +1,7 @@
+# The CRDs are in crds/ (Helm installs them on first install and never deletes them).
+# templates/ holds the upstream ValidatingAdmissionPolicy that blocks accidental
+# downgrades or switching to the experimental channel.
+#
+# Source: sigs.k8s.io/gateway-api v1.7.0, config/crd/standard/
+# To upgrade: replace the files from the new release's standard-install.yaml,
+# bump version/appVersion in Chart.yaml, and check your Gateway implementation supports it.

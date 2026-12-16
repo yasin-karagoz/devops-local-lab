@@ -45,6 +45,34 @@ traefik:
     kubernetesCRD:
       enabled: true
 
+    # Gateway API (CRDs come from the gateway-api-crds chart)
+    kubernetesGateway:
+      enabled: true
+
+  # The GatewayClass and the shared Gateway, owned by the platform team.
+  # Application teams attach HTTPRoutes from their own namespaces.
+  gatewayClass:
+    enabled: true
+    name: traefik
+
+  gateway:
+    enabled: true
+    name: traefik-gateway
+    listeners:
+      web:
+        port: 8000
+        protocol: HTTP
+        namespacePolicy:
+          from: All
+      websecure:
+        port: 8443
+        protocol: HTTPS
+        namespacePolicy:
+          from: All
+        certificateRefs:
+          - kind: Secret
+            name: gateway-tls
+
   # Traefik's own IngressClass. Not the default: nothing should silently switch classes.
   ingressClass:
     enabled: true
@@ -53,3 +81,12 @@ traefik:
 
   accessLog:
     enabled: true
+
+# Certificate for the Gateway's HTTPS listener (templates/gateway-certificate.yaml).
+# Add a hostname here when a new HTTPRoute needs HTTPS on the shared Gateway.
+gatewayTLS:
+  enabled: true
+  secretName: gateway-tls
+  issuer: local-ca
+  dnsNames:
+    - gateway-demo.localhost

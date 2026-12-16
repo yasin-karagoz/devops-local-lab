@@ -1,0 +1,18 @@
+{{- if .Values.gatewayTLS.enabled }}
+# Certificate for the Gateway's HTTPS listener. With Ingress, cert-manager reads an
+# annotation on each Ingress; with Gateway API, TLS belongs to the Gateway, which
+# the platform team owns. Application teams only attach routes to it.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Values.gatewayTLS.secretName }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ .Values.gatewayTLS.secretName }}
+  dnsNames:
+    {{- toYaml .Values.gatewayTLS.dnsNames | nindent 4 }}
+  issuerRef:
+    name: {{ .Values.gatewayTLS.issuer }}
+    kind: ClusterIssuer
+    group: cert-manager.io
+{{- end }}

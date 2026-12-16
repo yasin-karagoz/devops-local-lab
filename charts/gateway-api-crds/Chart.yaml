@@ -1,0 +1,6 @@
+apiVersion: v2
+name: gateway-api-crds
+description: Kubernetes Gateway API CRDs (standard channel), vendored from the official v1.7.0 release
+type: application
+version: 1.7.0
+appVersion: "v1.7.0"
