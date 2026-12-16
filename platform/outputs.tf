@@ -22,3 +22,13 @@ output "ca_certificate_cmd" {
   description = "Command that saves the lab's root CA certificate to local-ca.crt (trust it once to remove browser warnings)"
   value       = "kubectl --kubeconfig=${local.kubeconfig_path} -n cert-manager get secret local-ca-root -o jsonpath='{.data.ca\\.crt}' | base64 -d > local-ca.crt"
 }
+
+output "ingress_mode" {
+  description = "Current ingress mode"
+  value       = var.ingress_mode
+}
+
+output "traefik_https_port" {
+  description = "Host port where Traefik serves HTTPS (null when Traefik is not installed)"
+  value       = local.traefik_enabled ? local.traefik_ports.https : null
+}

@@ -9,3 +9,26 @@ variable "install_monitoring" {
   type        = bool
   default     = true
 }
+
+variable "ingress_mode" {
+  description = "Which ingress controller serves traffic: nginx (start), both (side by side), traefik (after cutover)"
+  type        = string
+  default     = "nginx"
+
+  validation {
+    condition     = contains(["nginx", "both", "traefik"], var.ingress_mode)
+    error_message = "ingress_mode must be one of: nginx, both, traefik."
+  }
+}
+
+variable "migration_ports" {
+  description = "Host ports Traefik uses while running side by side with ingress-nginx (must match the cluster's migration ports)"
+  type = object({
+    http  = number
+    https = number
+  })
+  default = {
+    http  = 8080
+    https = 8443
+  }
+}

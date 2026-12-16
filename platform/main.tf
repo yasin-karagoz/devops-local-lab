@@ -25,6 +25,14 @@ locals {
 
   # Wrapper charts live in this repo, next to this folder
   charts_dir = "${path.module}/../charts"
+
+  # Ingress migration (docs/ingress-migration.md):
+  #   nginx   → ingress-nginx on 80/443 (starting point)
+  #   both    → ingress-nginx on 80/443, Traefik on the migration ports, serving the same Ingresses
+  #   traefik → Traefik on 80/443, ingress-nginx removed
+  nginx_enabled   = var.ingress_mode != "traefik"
+  traefik_enabled = var.ingress_mode != "nginx"
+  traefik_ports   = var.ingress_mode == "traefik" ? { http = 80, https = 443 } : var.migration_ports
 }
 
 provider "helm" {
@@ -33,15 +41,49 @@ provider "helm" {
   }
 }
 
-# --- 1. Ingress controller ---
-# First: every UI below is exposed through it.
+# --- 1. Ingress classes and controllers ---
+# The IngressClass objects have their own release, so a controller can be removed
+# without deleting the class its Ingresses point at.
+resource "helm_release" "ingress_classes" {
+  name             = "ingress-classes"
+  chart            = "${local.charts_dir}/ingress-classes"
+  namespace        = "ingress-system"
+  create_namespace = true
+  timeout          = 60
+}
+
 resource "helm_release" "nginx_ingress" {
+  count = local.nginx_enabled ? 1 : 0
+
   name              = "nginx-ingress"
   chart             = "${local.charts_dir}/nginx-ingress"
   namespace         = "ingress-nginx"
   create_namespace  = true
   dependency_update = true
   timeout           = 300
+
+  depends_on = [helm_release.ingress_classes]
+}
+
+# No dependency on nginx_ingress on purpose: when switching modes, Terraform removes
+# one controller and moves the other at the same time, so the hostPorts are freed
+# while the new pods are waiting for them.
+resource "helm_release" "traefik" {
+  count = local.traefik_enabled ? 1 : 0
+
+  name              = "traefik"
+  chart             = "${local.charts_dir}/traefik"
+  namespace         = "traefik"
+  create_namespace  = true
+  dependency_update = true
+  timeout           = 300
+
+  set = [
+    { name = "traefik.ports.web.hostPort", value = tostring(local.traefik_ports.http) },
+    { name = "traefik.ports.websecure.hostPort", value = tostring(local.traefik_ports.https) },
+  ]
+
+  depends_on = [helm_release.ingress_classes]
 }
 
 # --- 2. cert-manager ---
@@ -76,7 +118,7 @@ resource "helm_release" "argocd" {
   dependency_update = true
   timeout           = 600
 
-  depends_on = [helm_release.nginx_ingress, helm_release.cluster_issuers]
+  depends_on = [helm_release.nginx_ingress, helm_release.traefik, helm_release.cluster_issuers]
 }
 
 # --- 5. Monitoring: Prometheus, Grafana, Alertmanager ---
@@ -90,5 +132,5 @@ resource "helm_release" "kube_prometheus_stack" {
   dependency_update = true
   timeout           = 900
 
-  depends_on = [helm_release.nginx_ingress, helm_release.cluster_issuers]
+  depends_on = [helm_release.nginx_ingress, helm_release.traefik, helm_release.cluster_issuers]
 }
