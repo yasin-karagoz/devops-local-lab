@@ -1,0 +1,28 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.backup
+*.tfstate.*.backup
+crash.log
+override.tf
+override.tf.json
+# .terraform.lock.hcl is committed on purpose: everyone gets the same provider versions
+
+# Kubeconfig written by the Kind provider
+*-config
+kubeconfig
+
+# Sensitive var files
+*.tfvars
+!*.tfvars.example
+
+# Downloaded Helm chart dependencies (Chart.lock is committed, the archives are not)
+charts/*/charts/
+
+# Local-only files
+.claude/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
