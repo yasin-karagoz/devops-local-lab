@@ -276,6 +276,52 @@ if $DEMO; then
   fi
 fi
 
+# ── Supply chain: Kyverno policies (docs/supply-chain.md) ────
+if has_app policies; then
+  info "Supply chain policies (enforced in namespace secure-apps)"
+
+  for pol in imagevalidatingpolicy/verify-image-signatures validatingpolicy/disallow-latest-tag \
+             validatingpolicy/require-resources validatingpolicy/require-non-root; do
+    ready=""
+    for _ in $(seq 1 30); do
+      ready="$(kubectl get "$pol" -o jsonpath='{.status.conditionStatus.ready}' 2>/dev/null || true)"
+      [[ "$ready" == true ]] && break
+      sleep 5
+    done
+    [[ "$ready" == true ]] || fail "Kyverno policy $pol is not ready"
+  done
+  pass "4 Kyverno policies ready (webhooks configured)"
+
+  # A pod that passes every rule unless a variant breaks one on purpose
+  pod_yaml() {
+    local image="$1" variant="${2:-}"
+    local resources='resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 32Mi}}'
+    local sc='securityContext: {runAsNonRoot: true, allowPrivilegeEscalation: false}'
+    [[ "$variant" == no-resources ]] && resources='resources: {}'
+    [[ "$variant" == root ]] && sc='securityContext: {allowPrivilegeEscalation: false}'
+    printf 'apiVersion: v1\nkind: Pod\nmetadata: {name: smoke, namespace: secure-apps}\nspec:\n  containers:\n    - name: app\n      image: %s\n      %s\n      %s\n' \
+      "$image" "$resources" "$sc"
+  }
+  # Server-side dry run: goes through admission (Kyverno) without creating anything
+  admit() { pod_yaml "$@" | kubectl apply --dry-run=server -o jsonpath='{.spec.containers[0].image}' -f - 2>&1 || true; }
+  expect_denied() {
+    local label="$1" message="$2"; shift 2
+    local out; out="$(admit "$@")"
+    [[ "$out" == *"$message"* ]] || fail "$label: expected a denial mentioning '$message', got: $out"
+    pass "$label: denied"
+  }
+
+  SIGNED=gcr.io/distroless/static-debian12:nonroot
+  out="$(admit "$SIGNED")"
+  [[ "$out" == "$SIGNED@sha256:"* ]] || fail "signed image was not admitted: $out"
+  pass "signed image admitted and pinned to the verified digest (${out#*@})"
+
+  expect_denied "unsigned image (busybox)" "not signed by a trusted publisher" busybox:1.37
+  expect_denied "latest tag" "not latest" gcr.io/distroless/static-debian12:latest
+  expect_denied "no resource requests" "cpu and memory requests" "$SIGNED" no-resources
+  expect_denied "may run as root" "runAsNonRoot" "$SIGNED" root
+fi
+
 # ── Release channels (GitOps) ────────────────────────────────
 if [[ ${#CHANNELS[@]} -gt 0 ]]; then
   info "Release channels"
